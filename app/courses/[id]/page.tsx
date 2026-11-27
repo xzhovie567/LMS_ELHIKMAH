@@ -12,6 +12,7 @@ import {
   FileText,
   Loader2,
   Maximize2,
+  Lock,
 } from 'lucide-react'
 
 interface Lesson {
@@ -231,7 +232,7 @@ export default function CoursePlayerPage() {
                 </div>
 
                 <div className="mt-5 prose max-w-none text-slate-700 whitespace-pre-line leading-relaxed text-base">
-                  {activeLesson.content || 'Silakan simak video pembelajaran di atas dengan saksama.'}
+                  {activeLesson.content || 'Silakan simak materi pembelajaran di atas dengan saksama.'}
                 </div>
               </div>
             </>
@@ -245,31 +246,42 @@ export default function CoursePlayerPage() {
                 Daftar Materi ({lessons.length} Bab)
               </h3>
               <div className="space-y-2">
-                {lessons.map((lesson) => {
+                {lessons.map((lesson, idx) => {
                   const isActive = activeLesson?.id === lesson.id
                   const isDone = completedIds.has(lesson.id)
+                  const isLocked = idx > 0 && !completedIds.has(lessons[idx - 1].id)
 
                   return (
                     <button
                       key={lesson.id}
-                      onClick={() => setActiveLesson(lesson)}
+                      disabled={isLocked}
+                      onClick={() => !isLocked && setActiveLesson(lesson)}
                       className={`w-full text-left p-3.5 rounded-xl border transition flex items-start gap-3 ${
-                        isActive
+                        isLocked
+                          ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-75'
+                          : isActive
                           ? 'bg-emerald-50/80 border-emerald-400 text-emerald-950'
                           : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
                       }`}
                     >
-                      {isDone ? (
+                      {isLocked ? (
+                        <Lock className="w-5 h-5 text-slate-400 shrink-0 mt-0.5" />
+                      ) : isDone ? (
                         <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
                       ) : (
                         <Circle className="w-5 h-5 text-slate-300 shrink-0 mt-0.5" />
                       )}
+
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold leading-snug">
                           {lesson.order_index}. {lesson.title}
                         </p>
                         <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
-                          {lesson.youtube_url ? (
+                          {isLocked ? (
+                            <span className="text-slate-400">
+                              Selesaikan Bab {lessons[idx - 1].order_index} terlebih dahulu
+                            </span>
+                          ) : lesson.youtube_url ? (
                             <span className="inline-flex items-center gap-1 text-red-600">
                               <PlayCircle className="w-3.5 h-3.5" /> Video
                             </span>
