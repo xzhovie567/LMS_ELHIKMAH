@@ -74,9 +74,10 @@ export default function AdminTeacherPage() {
       .from('profiles')
       .select('role')
       .eq('id', user.id)
-      .single()
+      .maybeSingle()
 
-    if (!prof || (prof.role !== 'instructor' && prof.role !== 'admin')) {
+    const role = prof?.role || 'instructor'
+    if (role !== 'instructor' && role !== 'admin') {
       router.push('/dashboard')
       return
     }
