@@ -53,15 +53,20 @@ export default function DashboardPage() {
       router.push('/login')
       return
     }
-
-    const { data: prof } = await supabase
+const { data: prof } = await supabase
       .from('profiles')
       .select('*')
       .eq('id', user.id)
-      .single()
+      .maybeSingle()
 
     if (prof) {
       setProfile(prof as Profile)
+    } else {
+      setProfile({
+        id: user.id,
+        full_name: user.user_metadata?.full_name || user.email || 'Guru',
+        role: 'instructor',
+      })
     }
 
     const { data: enrollments } = await supabase
