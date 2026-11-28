@@ -10,6 +10,8 @@ import {
   Circle,
   PlayCircle,
   FileText,
+  Globe,
+  ExternalLink,
   Loader2,
   Maximize2,
   Lock,
@@ -42,6 +44,41 @@ function getYoutubeEmbedUrl(url: string | null): string | null {
     return null
   }
   return null
+}
+
+function parseLessonMedia(lesson: Lesson | null) {
+  if (!lesson) {
+    return { mpiUrl: null, youtubeEmbed: null, cleanContent: '' }
+  }
+
+  let rawContent = lesson.content || ''
+  let secondaryYtUrl: string | null = null
+
+  // Ambil tag [YT:...] jika ada
+  const ytTagMatch = rawContent.match(/^\[YT:(https?:\/\/[^\]]+)\]\s*/)
+  if (ytTagMatch) {
+    secondaryYtUrl = ytTagMatch[1]
+    rawContent = rawContent.replace(ytTagMatch[0], '')
+  }
+
+  const primaryUrl = lesson.youtube_url?.trim() || null
+  const primaryAsYt = getYoutubeEmbedUrl(primaryUrl)
+
+  if (primaryAsYt) {
+    // Jika sumber utama ternyata YouTube saja
+    return {
+      mpiUrl: null,
+      youtubeEmbed: primaryAsYt,
+      cleanContent: rawContent,
+    }
+  }
+
+  // Jika sumber utama adalah MPI (Google Sites, Canva, Genially, Wordwall, dll.)
+  return {
+    mpiUrl: primaryUrl,
+    youtubeEmbed: getYoutubeEmbedUrl(secondaryYtUrl),
+    cleanContent: rawContent,
+  }
 }
 
 export default function CoursePlayerPage() {
@@ -142,7 +179,7 @@ export default function CoursePlayerPage() {
     )
   }
 
-  const embedUrl = getYoutubeEmbedUrl(activeLesson?.youtube_url || null)
+  const { mpiUrl, youtubeEmbed, cleanContent } = parseLessonMedia(activeLesson)
   const isCurrentCompleted = activeLesson ? completedIds.has(activeLesson.id) : false
 
   return (
@@ -194,18 +231,56 @@ export default function CoursePlayerPage() {
             </div>
           ) : (
             <>
-              {embedUrl && (
-                <div className="bg-black rounded-2xl overflow-hidden shadow-md aspect-video">
-                  <iframe
-                    src={embedUrl}
-                    title={activeLesson.title}
-                    className="w-full h-full"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
+              {/* 1. SUMBER UTAMA: MPI INTERAKTIF */}
+              {mpiUrl && (
+                <div className="bg-white rounded-2xl border border-emerald-200 overflow-hidden shadow-sm">
+                  <div className="bg-emerald-50/80 px-4 py-3 border-b border-emerald-100 flex items-center justify-between gap-3">
+                    <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                      <Globe className="w-4 h-4 text-emerald-600" />
+                      Multimedia Pembelajaran Interaktif (MPI)
+                    </span>
+                    <a
+                      href={mpiUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg transition"
+                    >
+                      Buka MPI Layar Penuh
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                  <div className="aspect-video w-full bg-slate-100">
+                    <iframe
+                      src={mpiUrl}
+                      title={`MPI - ${activeLesson.title}`}
+                      className="w-full h-full border-0"
+                      allowFullScreen
+                    />
+                  </div>
                 </div>
               )}
 
+              {/* 2. SUMBER KEDUA: VIDEO YOUTUBE PENDUKUNG */}
+              {youtubeEmbed && (
+                <div className="space-y-2">
+                  {mpiUrl && (
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Video Pendukung Materi
+                    </p>
+                  )}
+                  <div className="bg-black rounded-2xl overflow-hidden shadow-md aspect-video">
+                    <iframe
+                      src={youtubeEmbed}
+                      title={activeLesson.title}
+                      className="w-full h-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* 3. RINGKASAN & TOMBOL SELESAI */}
               <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
                   <div>
@@ -232,7 +307,7 @@ export default function CoursePlayerPage() {
                 </div>
 
                 <div className="mt-5 prose max-w-none text-slate-700 whitespace-pre-line leading-relaxed text-base">
-                  {activeLesson.content || 'Silakan simak materi pembelajaran di atas dengan saksama.'}
+                  {cleanContent || 'Silakan pelajari MPI interaktif di atas lalu klik Tandai Selesai.'}
                 </div>
               </div>
             </>
@@ -250,6 +325,7 @@ export default function CoursePlayerPage() {
                   const isActive = activeLesson?.id === lesson.id
                   const isDone = completedIds.has(lesson.id)
                   const isLocked = idx > 0 && !completedIds.has(lessons[idx - 1].id)
+                  const isYtOnly = Boolean(getYoutubeEmbedUrl(lesson.youtube_url))
 
                   return (
                     <button
@@ -281,7 +357,11 @@ export default function CoursePlayerPage() {
                             <span className="text-slate-400">
                               Selesaikan Bab {lessons[idx - 1].order_index} terlebih dahulu
                             </span>
-                          ) : lesson.youtube_url ? (
+                          ) : lesson.youtube_url && !isYtOnly ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                              <Globe className="w-3.5 h-3.5" /> MPI Interaktif
+                            </span>
+                          ) : isYtOnly ? (
                             <span className="inline-flex items-center gap-1 text-red-600">
                               <PlayCircle className="w-3.5 h-3.5" /> Video
                             </span>
