@@ -14,6 +14,8 @@ import {
   Globe,
   Loader2,
   Trash2,
+  HelpCircle,
+  X,
 } from 'lucide-react'
 
 interface Course {
@@ -31,6 +33,18 @@ interface Lesson {
   title: string
   youtube_url: string | null
   content: string | null
+  order_index: number
+}
+
+interface Question {
+  id: string
+  lesson_id: string
+  question_text: string
+  option_a: string
+  option_b: string
+  option_c: string
+  option_d: string
+  correct_option: 'A' | 'B' | 'C' | 'D'
   order_index: number
 }
 
@@ -53,13 +67,25 @@ export default function AdminTeacherPage() {
   const [description, setDescription] = useState('')
   const [creatingCourse, setCreatingCourse] = useState(false)
 
-  // Form Tambah Materi (MPI Utama + YouTube Pendukung)
+  // Form Tambah Materi
   const [lessonTitle, setLessonTitle] = useState('')
   const [mpiUrl, setMpiUrl] = useState('')
   const [youtubeUrl, setYoutubeUrl] = useState('')
   const [lessonContent, setLessonContent] = useState('')
   const [orderIndex, setOrderIndex] = useState(1)
   const [creatingLesson, setCreatingLesson] = useState(false)
+
+  // Kelola Soal Kuis Bab (5 - 20 Soal)
+  const [quizLesson, setQuizLesson] = useState<Lesson | null>(null)
+  const [questions, setQuestions] = useState<Question[]>([])
+  const [qText, setQText] = useState('')
+  const [optA, setOptA] = useState('')
+  const [optB, setOptB] = useState('')
+  const [optC, setOptC] = useState('')
+  const [optD, setOptD] = useState('')
+  const [correctOpt, setCorrectOpt] = useState<'A' | 'B' | 'C' | 'D'>('A')
+  const [bulkText, setBulkText] = useState('')
+  const [savingQuestion, setSavingQuestion] = useState(false)
 
   const loadTeacherData = useCallback(async () => {
     setLoading(true)
@@ -116,6 +142,17 @@ export default function AdminTeacherPage() {
     [supabase]
   )
 
+  const loadQuestionsForLesson = async (lesson: Lesson) => {
+    setQuizLesson(lesson)
+    const { data } = await supabase
+      .from('lesson_questions')
+      .select('*')
+      .eq('lesson_id', lesson.id)
+      .order('order_index', { ascending: true })
+
+    setQuestions((data as Question[]) || [])
+  }
+
   useEffect(() => {
     loadTeacherData()
   }, [loadTeacherData])
@@ -152,7 +189,7 @@ export default function AdminTeacherPage() {
       setInviteCode('')
       setDescription('')
     } else if (error) {
-      alert('Gagal membuat kelas (pastikan kode undangan unik): ' + error.message)
+      alert('Gagal membuat kelas: ' + error.message)
     }
 
     setCreatingCourse(false)
@@ -163,7 +200,6 @@ export default function AdminTeacherPage() {
     if (!selectedCourseId || !lessonTitle.trim()) return
     setCreatingLesson(true)
 
-    // Simpan MPI sebagai sumber utama (di youtube_url) dan YouTube sebagai sumber kedua (di awal content)
     const primaryUrl = mpiUrl.trim() || youtubeUrl.trim() || null
     const extraYoutube = mpiUrl.trim() && youtubeUrl.trim() ? `[YT:${youtubeUrl.trim()}]\n` : ''
     const finalContent = (extraYoutube + lessonContent.trim()).trim() || null
@@ -189,9 +225,89 @@ export default function AdminTeacherPage() {
     setCreatingLesson(false)
   }
 
+  const handleAddSingleQuestion = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!quizLesson || !qText.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return
+    setSavingQuestion(true)
+
+    const { error } = await supabase.from('lesson_questions').insert({
+      lesson_id: quizLesson.id,
+      question_text: qText.trim(),
+      option_a: optA.trim(),
+      option_b: optB.trim(),
+      option_c: optC.trim(),
+      option_d: optD.trim(),
+      correct_option: correctOpt,
+      order_index: questions.length + 1,
+    })
+
+    if (!error) {
+      setQText('')
+      setOptA('')
+      setOptB('')
+      setOptC('')
+      setOptD('')
+      await loadQuestionsForLesson(quizLesson)
+    } else {
+      alert('Gagal menyimpan soal: ' + error.message)
+    }
+    setSavingQuestion(false)
+  }
+
+  const handleBulkImportQuestions = async () => {
+    if (!quizLesson || !bulkText.trim()) return
+    setSavingQuestion(true)
+
+    const lines = bulkText
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+
+    const payloads = lines
+      .map((line, idx) => {
+        const parts = line.split('|').map((p) => p.trim())
+        if (parts.length < 6) return null
+        const key = parts[5].toUpperCase()
+        if (!['A', 'B', 'C', 'D'].includes(key)) return null
+        return {
+          lesson_id: quizLesson.id,
+          question_text: parts[0],
+          option_a: parts[1],
+          option_b: parts[2],
+          option_c: parts[3],
+          option_d: parts[4],
+          correct_option: key,
+          order_index: questions.length + idx + 1,
+        }
+      })
+      .filter(Boolean)
+
+    if (payloads.length === 0) {
+      alert('Format belum sesuai. Gunakan pemisah tanda garis tegak (|):\nPertanyaan | Opsi A | Opsi B | Opsi C | Opsi D | Kunci')
+      setSavingQuestion(false)
+      return
+    }
+
+    const { error } = await supabase.from('lesson_questions').insert(payloads)
+    if (!error) {
+      setBulkText('')
+      await loadQuestionsForLesson(quizLesson)
+    } else {
+      alert('Gagal impor soal: ' + error.message)
+    }
+    setSavingQuestion(false)
+  }
+
+  const handleDeleteQuestion = async (qId: string) => {
+    if (!quizLesson) return
+    await supabase.from('lesson_questions').delete().eq('id', qId)
+    await loadQuestionsForLesson(quizLesson)
+  }
+
   const handleDeleteLesson = async (lessonId: string) => {
     if (!confirm('Hapus materi ini?')) return
     await supabase.from('lessons').delete().eq('id', lessonId)
+    if (quizLesson?.id === lessonId) setQuizLesson(null)
     await loadLessons(selectedCourseId)
   }
 
@@ -219,15 +335,28 @@ export default function AdminTeacherPage() {
         lessonIds.length > 0
           ? await supabase
               .from('lesson_progress')
-              .select('user_id, lesson_id, is_completed, completed_at')
+              .select('user_id, lesson_id, is_completed')
               .in('lesson_id', lessonIds)
               .eq('is_completed', true)
+          : { data: [] }
+
+      const { data: allScores } =
+        lessonIds.length > 0
+          ? await supabase
+              .from('lesson_quiz_attempts')
+              .select('user_id, lesson_id, score')
+              .in('lesson_id', lessonIds)
           : { data: [] }
 
       const rows = (enrollments || []).map((enr, idx) => {
         const prof = Array.isArray(enr.profiles) ? enr.profiles[0] : enr.profiles
         const studentName = prof?.full_name || 'Siswa'
         const doneCount = (allProgress || []).filter((p) => p.user_id === enr.user_id).length
+        const studentScores = (allScores || []).filter((s) => s.user_id === enr.user_id)
+        const avgScore =
+          studentScores.length > 0
+            ? Math.round(studentScores.reduce((acc, cur) => acc + cur.score, 0) / studentScores.length)
+            : 0
         const total = lessonIds.length
         const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0
 
@@ -239,6 +368,7 @@ export default function AdminTeacherPage() {
           'Bab Selesai': doneCount,
           'Total Bab': total,
           'Persentase (%)': `${pct}%`,
+          'Rata-rata Nilai Kuis': studentScores.length > 0 ? avgScore : 'Belum Kuis',
           'Tanggal Bergabung': new Date(enr.enrolled_at).toLocaleDateString('id-ID'),
         }
       })
@@ -249,7 +379,7 @@ export default function AdminTeacherPage() {
           : [{ Info: 'Belum ada siswa yang bergabung di kelas ini.' }]
       )
       const workbook = XLSX.utils.book_new()
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Progres')
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Progres & Nilai')
 
       const safeTitle = (currentCourse?.title || 'Kelas').replace(/[^a-zA-Z0-9]/g, '_')
       XLSX.writeFile(workbook, `Rekap_${safeTitle}.xlsx`)
@@ -280,7 +410,7 @@ export default function AdminTeacherPage() {
             </Link>
             <div>
               <h1 className="font-bold text-slate-900">Panel Guru & Manajemen Kelas</h1>
-              <p className="text-xs text-slate-500">Kelola MPI interaktif, video materi, & rekap Excel</p>
+              <p className="text-xs text-slate-500">Kelola MPI interaktif, soal pemahaman, & rekap Excel</p>
             </div>
           </div>
 
@@ -391,7 +521,7 @@ export default function AdminTeacherPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
               <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
                 <BookOpen className="w-5 h-5 text-emerald-600" />
-                Kelola Materi MPI & Video
+                Kelola Materi MPI, Video & Soal
               </h2>
 
               <select
@@ -452,7 +582,7 @@ export default function AdminTeacherPage() {
                       type="url"
                       value={mpiUrl}
                       onChange={(e) => setMpiUrl(e.target.value)}
-                      placeholder="https://sites.google.com/... atau link Canva / Genially / Wordwall"
+                      placeholder="https://sites.google.com/... atau link Canva / Genially"
                       className="w-full px-3.5 py-2 rounded-xl border border-emerald-300 text-sm bg-white"
                     />
                   </div>
@@ -472,13 +602,13 @@ export default function AdminTeacherPage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Ringkasan Materi / Instruksi Tugas Siswa
+                      Ringkasan Materi / Instruksi Belajar
                     </label>
                     <textarea
-                      rows={3}
+                      rows={2}
                       value={lessonContent}
                       onChange={(e) => setLessonContent(e.target.value)}
-                      placeholder="Tulis instruksi belajar atau catatan materi di sini..."
+                      placeholder="Tulis instruksi belajar singkat..."
                       className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
                     />
                   </div>
@@ -492,6 +622,7 @@ export default function AdminTeacherPage() {
                   </button>
                 </form>
 
+                {/* Daftar Bab */}
                 <div className="space-y-2.5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                     Daftar Bab Tersimpan ({lessons.length})
@@ -504,9 +635,9 @@ export default function AdminTeacherPage() {
                     lessons.map((l) => (
                       <div
                         key={l.id}
-                        className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-white"
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-white"
                       >
-                        <div className="min-w-0 pr-3">
+                        <div className="min-w-0">
                           <p className="font-semibold text-sm text-slate-900 truncate">
                             {l.order_index}. {l.title}
                           </p>
@@ -521,17 +652,165 @@ export default function AdminTeacherPage() {
                             </p>
                           )}
                         </div>
-                        <button
-                          onClick={() => handleDeleteLesson(l.id)}
-                          className="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition"
-                          title="Hapus Materi"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            onClick={() => loadQuestionsForLesson(l)}
+                            className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition"
+                          >
+                            <HelpCircle className="w-3.5 h-3.5" />
+                            Soal Kuis (5-20)
+                          </button>
+                          <button
+                            onClick={() => handleDeleteLesson(l.id)}
+                            className="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition"
+                            title="Hapus Materi"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     ))
                   )}
                 </div>
+
+                {/* PANEL KELOLA SOAL KUIS BAB (5 - 20 SOAL) */}
+                {quizLesson && (
+                  <div className="mt-6 p-5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-xs font-bold uppercase text-amber-800">
+                          Bank Soal Pemahaman (Syarat Lulus Bab)
+                        </span>
+                        <h4 className="font-bold text-slate-900 text-base">
+                          {quizLesson.order_index}. {quizLesson.title} ({questions.length} Soal)
+                        </h4>
+                      </div>
+                      <button
+                        onClick={() => setQuizLesson(null)}
+                        className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-800"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    {/* Input 1 Soal */}
+                    <form onSubmit={handleAddSingleQuestion} className="space-y-2.5 bg-white p-4 rounded-xl border border-amber-200/80">
+                      <p className="text-xs font-bold text-slate-700">+ Tambah Soal Satuan</p>
+                      <input
+                        type="text"
+                        required
+                        value={qText}
+                        onChange={(e) => setQText(e.target.value)}
+                        placeholder="Tulis pertanyaan pemahaman..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          required
+                          value={optA}
+                          onChange={(e) => setOptA(e.target.value)}
+                          placeholder="Opsi A"
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={optB}
+                          onChange={(e) => setOptB(e.target.value)}
+                          placeholder="Opsi B"
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={optC}
+                          onChange={(e) => setOptC(e.target.value)}
+                          placeholder="Opsi C"
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={optD}
+                          onChange={(e) => setOptD(e.target.value)}
+                          placeholder="Opsi D"
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-3 pt-1">
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="font-semibold text-slate-600">Kunci Jawaban:</span>
+                          <select
+                            value={correctOpt}
+                            onChange={(e) => setCorrectOpt(e.target.value as 'A' | 'B' | 'C' | 'D')}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold"
+                          >
+                            <option value="A">A</option>
+                            <option value="B">B</option>
+                            <option value="C">C</option>
+                            <option value="D">D</option>
+                          </select>
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={savingQuestion}
+                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                        >
+                          Simpan Soal
+                        </button>
+                      </div>
+                    </form>
+
+                    {/* Impor Cepat Massal (5-20 Soal Sekaligus) */}
+                    <div className="space-y-2 bg-white p-4 rounded-xl border border-amber-200/80">
+                      <p className="text-xs font-bold text-slate-700">
+                        ⚡ Impor Cepat 5–20 Soal Sekaligus (1 Baris = 1 Soal)
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Format: <code>Pertanyaan | Opsi A | Opsi B | Opsi C | Opsi D | Kunci(A/B/C/D)</code>
+                      </p>
+                      <textarea
+                        rows={4}
+                        value={bulkText}
+                        onChange={(e) => setBulkText(e.target.value)}
+                        placeholder={`What do you say when you meet someone in the morning? | Good night | Good morning | Good bye | See you | B\nHow do you ask someone's name politely? | Who are you? | Give me name | May I know your name? | Tell name | C`}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleBulkImportQuestions}
+                        disabled={savingQuestion}
+                        className="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+                      >
+                        Impor Semua Soal di Atas
+                      </button>
+                    </div>
+
+                    {/* Daftar Soal Tersimpan */}
+                    <div className="space-y-2">
+                      {questions.map((q, i) => (
+                        <div key={q.id} className="p-3 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-2 text-xs">
+                          <div>
+                            <p className="font-bold text-slate-800">
+                              {i + 1}. {q.question_text}
+                            </p>
+                            <p className="text-slate-500 mt-1">
+                              A. {q.option_a} | B. {q.option_b} | C. {q.option_c} | D. {q.option_d}{' '}
+                              <span className="font-bold text-emerald-700">(Kunci: {q.correct_option})</span>
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => handleDeleteQuestion(q.id)}
+                            className="p-1.5 text-slate-400 hover:text-red-600"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </>
             )}
           </div>
