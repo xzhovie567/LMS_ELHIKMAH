@@ -15,6 +15,9 @@ import {
   Loader2,
   Maximize2,
   Lock,
+  HelpCircle,
+  Award,
+  RotateCcw,
 } from 'lucide-react'
 
 interface Lesson {
@@ -31,6 +34,20 @@ interface Course {
   subject: string
   class_group: string | null
 }
+
+interface Question {
+  id: string
+  lesson_id: string
+  question_text: string
+  option_a: string
+  option_b: string
+  option_c: string
+  option_d: string
+  correct_option: 'A' | 'B' | 'C' | 'D'
+  order_index: number
+}
+
+const PASSING_SCORE = 70
 
 function getYoutubeEmbedUrl(url: string | null): string | null {
   if (!url) return null
@@ -88,6 +105,13 @@ export default function CoursePlayerPage() {
   const [lessons, setLessons] = useState<Lesson[]>([])
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null)
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set())
+  const [scoresMap, setScoresMap] = useState<Record<string, number>>({})
+  const [questions, setQuestions] = useState<Question[]>([])
+  const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({})
+  const [quizResult, setQuizResult] = useState<{ score: number; passed: boolean; correct: number; total: number } | null>(null)
+  const [submittingQuiz, setSubmittingQuiz] = useState(false)
+  const [loadingQuestions, setLoadingQuestions] = useState(false)
+
   const [userId, setUserId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [savingProgress, setSavingProgress] = useState(false)
@@ -131,14 +155,68 @@ export default function CoursePlayerPage() {
       .eq('is_completed', true)
 
     setCompletedIds(new Set((progressData || []).map((p) => p.lesson_id)))
+
+    const { data: attemptData } = await supabase
+      .from('lesson_quiz_attempts')
+      .select('lesson_id, score')
+      .eq('user_id', user.id)
+
+    const sMap: Record<string, number> = {}
+    ;(attemptData || []).forEach((a) => {
+      sMap[a.lesson_id] = a.score
+    })
+    setScoresMap(sMap)
+
     setLoading(false)
   }, [courseId, router, supabase])
+
+  const loadLessonQuestions = useCallback(
+    async (lessonId: string) => {
+      setLoadingQuestions(true)
+      setAnswers({})
+      setQuizResult(null)
+
+      const { data } = await supabase
+        .from('lesson_questions')
+        .select('*')
+        .eq('lesson_id', lessonId)
+        .order('order_index', { ascending: true })
+
+      setQuestions((data as Question[]) || [])
+      setLoadingQuestions(false)
+    },
+    [supabase]
+  )
 
   useEffect(() => {
     loadCourseData()
   }, [loadCourseData])
 
-  const toggleComplete = async (lessonId: string) => {
+  useEffect(() => {
+    if (activeLesson?.id) {
+      loadLessonQuestions(activeLesson.id)
+    }
+  }, [activeLesson?.id, loadLessonQuestions])
+
+  const markLessonCompleted = async (lessonId: string) => {
+    if (!userId) return
+    await supabase.from('lesson_progress').upsert(
+      {
+        user_id: userId,
+        lesson_id: lessonId,
+        is_completed: true,
+        completed_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,lesson_id' }
+    )
+    setCompletedIds((prev) => {
+      const updated = new Set(prev)
+      updated.add(lessonId)
+      return updated
+    })
+  }
+
+  const toggleManualComplete = async (lessonId: string) => {
     if (!userId) return
     setSavingProgress(true)
 
@@ -167,6 +245,51 @@ export default function CoursePlayerPage() {
     setSavingProgress(false)
   }
 
+  const handleSubmitQuiz = async () => {
+    if (!userId || !activeLesson || questions.length === 0) return
+
+    const unanswered = questions.filter((q) => !answers[q.id])
+    if (unanswered.length > 0) {
+      alert(`Masih ada ${unanswered.length} soal yang belum dijawab. Silakan lengkapi semua soal terlebih dahulu!`)
+      return
+    }
+
+    setSubmittingQuiz(true)
+
+    let correctCount = 0
+    questions.forEach((q) => {
+      if (answers[q.id] === q.correct_option) {
+        correctCount += 1
+      }
+    })
+
+    const score = Math.round((correctCount / questions.length) * 100)
+    const passed = score >= PASSING_SCORE
+
+    const prevBest = scoresMap[activeLesson.id] ?? 0
+    const bestScore = Math.max(prevBest, score)
+
+    await supabase.from('lesson_quiz_attempts').upsert(
+      {
+        user_id: userId,
+        lesson_id: activeLesson.id,
+        score: bestScore,
+        passed: passed || completedIds.has(activeLesson.id),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,lesson_id' }
+    )
+
+    setScoresMap((prev) => ({ ...prev, [activeLesson.id]: bestScore }))
+    setQuizResult({ score, passed, correct: correctCount, total: questions.length })
+
+    if (passed) {
+      await markLessonCompleted(activeLesson.id)
+    }
+
+    setSubmittingQuiz(false)
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center text-slate-500 gap-2">
@@ -178,6 +301,8 @@ export default function CoursePlayerPage() {
 
   const { mpiUrl, youtubeEmbed, cleanContent } = parseLessonMedia(activeLesson)
   const isCurrentCompleted = activeLesson ? completedIds.has(activeLesson.id) : false
+  const hasQuiz = questions.length > 0
+  const savedScore = activeLesson ? scoresMap[activeLesson.id] : undefined
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -228,30 +353,32 @@ export default function CoursePlayerPage() {
             </div>
           ) : (
             <>
-              {/* 1. SUMBER UTAMA: KARTU PELUNCUR MPI (RAMAH HP & LAYAR PENUH) */}
+              {/* 1. SUMBER UTAMA: KOTAK PREVIEW MPI + TOMBOL LAYAR PENUH */}
               {mpiUrl && (
-                <div className="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-2xl p-5 sm:p-7 text-white shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                  <div className="space-y-1.5">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
-                      <Globe className="w-3.5 h-3.5" />
-                      Sumber Utama • MPI Interaktif
+                <div className="bg-white rounded-2xl border border-emerald-200 overflow-hidden shadow-sm">
+                  <div className="bg-emerald-50/80 px-4 py-3 border-b border-emerald-100 flex items-center justify-between gap-3">
+                    <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
+                      <Globe className="w-4 h-4 text-emerald-600" />
+                      Multimedia Pembelajaran Interaktif (MPI)
                     </span>
-                    <h3 className="text-lg sm:text-xl font-bold leading-snug">
-                      {activeLesson.title}
-                    </h3>
-                    <p className="text-xs sm:text-sm text-emerald-50/90 max-w-xl leading-relaxed">
-                      Buka modul interaktif dalam tampilan layar penuh agar nyaman dipelajari di HP, lalu kembali ke sini untuk menekan <strong>Tandai Selesai</strong>.
-                    </p>
+                    <a
+                      href={mpiUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg transition"
+                    >
+                      Buka MPI Layar Penuh
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
                   </div>
-                  <a
-                    href={mpiUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white text-emerald-800 hover:bg-emerald-50 font-bold text-sm px-5 py-3.5 rounded-xl shadow-sm transition shrink-0"
-                  >
-                    Mulai Belajar di MPI
-                    <ExternalLink className="w-4 h-4" />
-                  </a>
+                  <div className="aspect-video w-full bg-slate-100">
+                    <iframe
+                      src={mpiUrl}
+                      title={`MPI - ${activeLesson.title}`}
+                      className="w-full h-full border-0"
+                      allowFullScreen
+                    />
+                  </div>
                 </div>
               )}
 
@@ -275,7 +402,7 @@ export default function CoursePlayerPage() {
                 </div>
               )}
 
-              {/* 3. RINGKASAN & TOMBOL SELESAI */}
+              {/* 3. RINGKASAN & STATUS PENYELESAIAN BAB */}
               <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
                   <div>
@@ -287,28 +414,177 @@ export default function CoursePlayerPage() {
                     </h2>
                   </div>
 
-                  <button
-                    onClick={() => toggleComplete(activeLesson.id)}
-                    disabled={savingProgress}
-                    className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition shrink-0 ${
-                      isCurrentCompleted
-                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-                        : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-5 h-5" />
-                    {isCurrentCompleted ? 'Selesai Dipelajari' : 'Tandai Selesai'}
-                  </button>
+                  {hasQuiz ? (
+                    <div
+                      className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm shrink-0 ${
+                        isCurrentCompleted
+                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                          : 'bg-amber-50 text-amber-800 border border-amber-200'
+                      }`}
+                    >
+                      {isCurrentCompleted ? (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          Selesai (Nilai: {savedScore ?? 100})
+                        </>
+                      ) : (
+                        <>
+                          <HelpCircle className="w-4 h-4 text-amber-600" />
+                          Lulus Kuis (Min. {PASSING_SCORE}) untuk Selesai
+                        </>
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => toggleManualComplete(activeLesson.id)}
+                      disabled={savingProgress}
+                      className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition shrink-0 ${
+                        isCurrentCompleted
+                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                          : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-5 h-5" />
+                      {isCurrentCompleted ? 'Selesai Dipelajari' : 'Tandai Selesai'}
+                    </button>
+                  )}
                 </div>
 
                 <div className="mt-5 prose max-w-none text-slate-700 whitespace-pre-line leading-relaxed text-sm sm:text-base">
-                  {cleanContent || 'Silakan pelajari MPI interaktif di atas lalu klik Tandai Selesai.'}
+                  {cleanContent || 'Pelajari MPI dan video di atas dengan saksama sebelum mengerjakan evaluasi pemahaman.'}
                 </div>
               </div>
+
+              {/* 4. EVALUASI / KUIS PEMAHAMAN BAB (5 - 20 SOAL) */}
+              {loadingQuestions ? (
+                <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-500">
+                  Memuat soal pemahaman...
+                </div>
+              ) : (
+                hasQuiz && (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-4 border-b border-slate-100">
+                      <div>
+                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                          Evaluasi Pemahaman Bab {activeLesson.order_index}
+                        </span>
+                        <h3 className="text-lg font-bold text-slate-900">
+                          Uji Pemahaman ({questions.length} Soal • KKM {PASSING_SCORE})
+                        </h3>
+                      </div>
+                      {savedScore !== undefined && (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-slate-100 text-slate-700 px-3 py-1.5 rounded-lg">
+                          <Award className="w-4 h-4 text-emerald-600" />
+                          Nilai Tertinggi: {savedScore}
+                        </span>
+                      )}
+                    </div>
+
+                    {quizResult && (
+                      <div
+                        className={`p-4 rounded-xl border ${
+                          quizResult.passed
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                            : 'bg-rose-50 border-rose-300 text-rose-950'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div>
+                            <p className="font-bold text-base">
+                              {quizResult.passed
+                                ? `Selamat! Anda Lulus dengan Nilai ${quizResult.score}`
+                                : `Nilai Anda ${quizResult.score} (Belum Mencapai KKM ${PASSING_SCORE})`}
+                            </p>
+                            <p className="text-xs sm:text-sm mt-0.5 opacity-90">
+                              Jawaban benar: {quizResult.correct} dari {quizResult.total} soal.{' '}
+                              {quizResult.passed
+                                ? 'Status bab otomatis Selesai dan bab berikutnya sudah terbuka!'
+                                : 'Silakan pelajari ulang MPI di atas lalu kerjakan kembali kuis ini.'}
+                            </p>
+                          </div>
+                          {!quizResult.passed && (
+                            <button
+                              onClick={() => {
+                                setQuizResult(null)
+                                setAnswers({})
+                              }}
+                              className="inline-flex items-center gap-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shrink-0"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              Ulangi Kuis
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-5">
+                      {questions.map((q, idx) => (
+                        <div key={q.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+                          <p className="font-semibold text-sm sm:text-base text-slate-900 leading-snug">
+                            {idx + 1}. {q.question_text}
+                          </p>
+                          <div className="grid sm:grid-cols-2 gap-2.5">
+                            {(['A', 'B', 'C', 'D'] as const).map((opt) => {
+                              const optText =
+                                opt === 'A'
+                                  ? q.option_a
+                                  : opt === 'B'
+                                  ? q.option_b
+                                  : opt === 'C'
+                                  ? q.option_c
+                                  : q.option_d
+                              const selected = answers[q.id] === opt
+
+                              return (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() =>
+                                    setAnswers((prev) => ({ ...prev, [q.id]: opt }))
+                                  }
+                                  className={`text-left p-3 rounded-xl border text-xs sm:text-sm transition flex items-start gap-2.5 ${
+                                    selected
+                                      ? 'bg-emerald-600 text-white border-emerald-600 font-medium shadow-sm'
+                                      : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-400'
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-6 h-6 rounded-lg flex items-center justify-center text-xs font-bold shrink-0 ${
+                                      selected
+                                        ? 'bg-white/20 text-white'
+                                        : 'bg-slate-100 text-slate-600'
+                                    }`}
+                                  >
+                                    {opt}
+                                  </span>
+                                  <span className="pt-0.5 leading-snug">{optText}</span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleSubmitQuiz}
+                      disabled={submittingQuiz}
+                      className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm sm:text-base shadow-sm transition"
+                    >
+                      {submittingQuiz
+                        ? 'Menghitung Nilai...'
+                        : `Kirim Jawaban & Cek Nilai (${Object.keys(answers).length}/${questions.length} Terjawab)`}
+                    </button>
+                  </div>
+                )
+              )}
             </>
           )}
         </div>
 
+        {/* Sidebar Daftar Bab */}
         {!ifpMode && (
           <aside className="lg:col-span-4">
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm sticky top-24">
@@ -321,6 +597,7 @@ export default function CoursePlayerPage() {
                   const isDone = completedIds.has(lesson.id)
                   const isLocked = idx > 0 && !completedIds.has(lessons[idx - 1].id)
                   const isYtOnly = Boolean(getYoutubeEmbedUrl(lesson.youtube_url))
+                  const lessonScore = scoresMap[lesson.id]
 
                   return (
                     <button
@@ -347,10 +624,10 @@ export default function CoursePlayerPage() {
                         <p className="text-sm font-semibold leading-snug">
                           {lesson.order_index}. {lesson.title}
                         </p>
-                        <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
+                        <div className="flex items-center justify-between gap-2 mt-1 text-xs text-slate-500">
                           {isLocked ? (
                             <span className="text-slate-400">
-                              Selesaikan Bab {lessons[idx - 1].order_index} terlebih dahulu
+                              Lulus Bab {lessons[idx - 1].order_index} dulu
                             </span>
                           ) : lesson.youtube_url && !isYtOnly ? (
                             <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
@@ -363,6 +640,12 @@ export default function CoursePlayerPage() {
                           ) : (
                             <span className="inline-flex items-center gap-1">
                               <FileText className="w-3.5 h-3.5" /> Bacaan
+                            </span>
+                          )}
+
+                          {lessonScore !== undefined && (
+                            <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
+                              Skor: {lessonScore}
                             </span>
                           )}
                         </div>
