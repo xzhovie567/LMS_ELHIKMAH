@@ -54,7 +54,6 @@ function parseLessonMedia(lesson: Lesson | null) {
   let rawContent = lesson.content || ''
   let secondaryYtUrl: string | null = null
 
-  // Ambil tag [YT:...] jika ada
   const ytTagMatch = rawContent.match(/^\[YT:(https?:\/\/[^\]]+)\]\s*/)
   if (ytTagMatch) {
     secondaryYtUrl = ytTagMatch[1]
@@ -65,7 +64,6 @@ function parseLessonMedia(lesson: Lesson | null) {
   const primaryAsYt = getYoutubeEmbedUrl(primaryUrl)
 
   if (primaryAsYt) {
-    // Jika sumber utama ternyata YouTube saja
     return {
       mpiUrl: null,
       youtubeEmbed: primaryAsYt,
@@ -73,7 +71,6 @@ function parseLessonMedia(lesson: Lesson | null) {
     }
   }
 
-  // Jika sumber utama adalah MPI (Google Sites, Canva, Genially, Wordwall, dll.)
   return {
     mpiUrl: primaryUrl,
     youtubeEmbed: getYoutubeEmbedUrl(secondaryYtUrl),
@@ -211,7 +208,7 @@ export default function CoursePlayerPage() {
 
           <button
             onClick={() => setIfpMode(!ifpMode)}
-            className={`inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl border transition shrink-0 ${
+            className={`hidden sm:inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl border transition shrink-0 ${
               ifpMode
                 ? 'bg-emerald-600 text-white border-emerald-600'
                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
@@ -231,32 +228,30 @@ export default function CoursePlayerPage() {
             </div>
           ) : (
             <>
-              {/* 1. SUMBER UTAMA: MPI INTERAKTIF */}
+              {/* 1. SUMBER UTAMA: KARTU PELUNCUR MPI (RAMAH HP & LAYAR PENUH) */}
               {mpiUrl && (
-                <div className="bg-white rounded-2xl border border-emerald-200 overflow-hidden shadow-sm">
-                  <div className="bg-emerald-50/80 px-4 py-3 border-b border-emerald-100 flex items-center justify-between gap-3">
-                    <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                      <Globe className="w-4 h-4 text-emerald-600" />
-                      Multimedia Pembelajaran Interaktif (MPI)
+                <div className="bg-gradient-to-br from-emerald-600 to-teal-700 rounded-2xl p-5 sm:p-7 text-white shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                  <div className="space-y-1.5">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full">
+                      <Globe className="w-3.5 h-3.5" />
+                      Sumber Utama • MPI Interaktif
                     </span>
-                    <a
-                      href={mpiUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg transition"
-                    >
-                      Buka MPI Layar Penuh
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    <h3 className="text-lg sm:text-xl font-bold leading-snug">
+                      {activeLesson.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-emerald-50/90 max-w-xl leading-relaxed">
+                      Buka modul interaktif dalam tampilan layar penuh agar nyaman dipelajari di HP, lalu kembali ke sini untuk menekan <strong>Tandai Selesai</strong>.
+                    </p>
                   </div>
-                  <div className="aspect-video w-full bg-slate-100">
-                    <iframe
-                      src={mpiUrl}
-                      title={`MPI - ${activeLesson.title}`}
-                      className="w-full h-full border-0"
-                      allowFullScreen
-                    />
-                  </div>
+                  <a
+                    href={mpiUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white text-emerald-800 hover:bg-emerald-50 font-bold text-sm px-5 py-3.5 rounded-xl shadow-sm transition shrink-0"
+                  >
+                    Mulai Belajar di MPI
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
                 </div>
               )}
 
@@ -265,7 +260,7 @@ export default function CoursePlayerPage() {
                 <div className="space-y-2">
                   {mpiUrl && (
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Video Pendukung Materi
+                      Sumber Kedua • Video Pendukung Materi
                     </p>
                   )}
                   <div className="bg-black rounded-2xl overflow-hidden shadow-md aspect-video">
@@ -281,7 +276,7 @@ export default function CoursePlayerPage() {
               )}
 
               {/* 3. RINGKASAN & TOMBOL SELESAI */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
                   <div>
                     <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
@@ -295,7 +290,7 @@ export default function CoursePlayerPage() {
                   <button
                     onClick={() => toggleComplete(activeLesson.id)}
                     disabled={savingProgress}
-                    className={`inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition shrink-0 ${
+                    className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold text-sm transition shrink-0 ${
                       isCurrentCompleted
                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                         : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
@@ -306,7 +301,7 @@ export default function CoursePlayerPage() {
                   </button>
                 </div>
 
-                <div className="mt-5 prose max-w-none text-slate-700 whitespace-pre-line leading-relaxed text-base">
+                <div className="mt-5 prose max-w-none text-slate-700 whitespace-pre-line leading-relaxed text-sm sm:text-base">
                   {cleanContent || 'Silakan pelajari MPI interaktif di atas lalu klik Tandai Selesai.'}
                 </div>
               </div>
