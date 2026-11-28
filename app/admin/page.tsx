@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   BookOpen,
   Video,
+  Globe,
   Loader2,
   Trash2,
 } from 'lucide-react'
@@ -52,8 +53,9 @@ export default function AdminTeacherPage() {
   const [description, setDescription] = useState('')
   const [creatingCourse, setCreatingCourse] = useState(false)
 
-  // Form Tambah Materi
+  // Form Tambah Materi (MPI Utama + YouTube Pendukung)
   const [lessonTitle, setLessonTitle] = useState('')
+  const [mpiUrl, setMpiUrl] = useState('')
   const [youtubeUrl, setYoutubeUrl] = useState('')
   const [lessonContent, setLessonContent] = useState('')
   const [orderIndex, setOrderIndex] = useState(1)
@@ -161,16 +163,22 @@ export default function AdminTeacherPage() {
     if (!selectedCourseId || !lessonTitle.trim()) return
     setCreatingLesson(true)
 
+    // Simpan MPI sebagai sumber utama (di youtube_url) dan YouTube sebagai sumber kedua (di awal content)
+    const primaryUrl = mpiUrl.trim() || youtubeUrl.trim() || null
+    const extraYoutube = mpiUrl.trim() && youtubeUrl.trim() ? `[YT:${youtubeUrl.trim()}]\n` : ''
+    const finalContent = (extraYoutube + lessonContent.trim()).trim() || null
+
     const { error } = await supabase.from('lessons').insert({
       course_id: selectedCourseId,
       title: lessonTitle.trim(),
-      youtube_url: youtubeUrl.trim() || null,
-      content: lessonContent.trim() || null,
+      youtube_url: primaryUrl,
+      content: finalContent,
       order_index: Number(orderIndex) || 1,
     })
 
     if (!error) {
       setLessonTitle('')
+      setMpiUrl('')
       setYoutubeUrl('')
       setLessonContent('')
       await loadLessons(selectedCourseId)
@@ -272,7 +280,7 @@ export default function AdminTeacherPage() {
             </Link>
             <div>
               <h1 className="font-bold text-slate-900">Panel Guru & Manajemen Kelas</h1>
-              <p className="text-xs text-slate-500">Kelola mata pelajaran, video materi, & rekap Excel</p>
+              <p className="text-xs text-slate-500">Kelola MPI interaktif, video materi, & rekap Excel</p>
             </div>
           </div>
 
@@ -290,25 +298,24 @@ export default function AdminTeacherPage() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 grid lg:grid-cols-12 gap-8">
-        {/* Kolom Kiri: Buat Kelas Baru */}
         <div className="lg:col-span-5 space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <h2 className="font-bold text-slate-900 text-lg mb-4 flex items-center gap-2">
               <Plus className="w-5 h-5 text-emerald-600" />
-              Buat Kelas Mata Pelajaran Baru
+              Buat Kelas / Program Baru
             </h2>
 
             <form onSubmit={handleCreateCourse} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  Judul Kelas / Semester
+                  Judul Kelas / Program
                 </label>
                 <input
                   type="text"
                   required
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Contoh: Matematika Semester Ganjil"
+                  placeholder="Contoh: Survival English"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
@@ -316,26 +323,26 @@ export default function AdminTeacherPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Mata Pelajaran
+                    Mata Pelajaran / Bidang
                   </label>
                   <input
                     type="text"
                     required
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
-                    placeholder="Matematika"
+                    placeholder="Bahasa Inggris"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Rombel / Kelas
+                    Rombel / Batch
                   </label>
                   <input
                     type="text"
                     value={classGroup}
                     onChange={(e) => setClassGroup(e.target.value)}
-                    placeholder="Kelas 8A"
+                    placeholder="Level Beginner"
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
@@ -350,7 +357,7 @@ export default function AdminTeacherPage() {
                   required
                   value={inviteCode}
                   onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                  placeholder="Contoh: MTK-8A-2026"
+                  placeholder="Contoh: ELH-SE01"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono uppercase"
                 />
               </div>
@@ -363,7 +370,7 @@ export default function AdminTeacherPage() {
                   rows={2}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Keterangan singkat mata pelajaran..."
+                  placeholder="Keterangan singkat program..."
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
@@ -379,13 +386,12 @@ export default function AdminTeacherPage() {
           </div>
         </div>
 
-        {/* Kolom Kanan: Kelola Materi Kelas Terpilih */}
         <div className="lg:col-span-7 space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
               <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
                 <BookOpen className="w-5 h-5 text-emerald-600" />
-                Kelola Materi & Video Pembelajaran
+                Kelola Materi MPI & Video
               </h2>
 
               <select
@@ -432,15 +438,28 @@ export default function AdminTeacherPage() {
                         required
                         value={lessonTitle}
                         onChange={(e) => setLessonTitle(e.target.value)}
-                        placeholder="Contoh: Bab 1 - Pola Bilangan"
+                        placeholder="Contoh: Bab 1 - Personal Identity & Daily Interactions"
                         className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
                       />
                     </div>
                   </div>
 
                   <div>
+                    <label className="block text-xs font-semibold text-emerald-700 mb-1">
+                      1. Sumber Utama: Link MPI Interaktif (Google Sites, Canva, Genially, Wordwall)
+                    </label>
+                    <input
+                      type="url"
+                      value={mpiUrl}
+                      onChange={(e) => setMpiUrl(e.target.value)}
+                      placeholder="https://sites.google.com/... atau link Canva / Genially / Wordwall"
+                      className="w-full px-3.5 py-2 rounded-xl border border-emerald-300 text-sm bg-white"
+                    />
+                  </div>
+
+                  <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Link Video YouTube (Opsional)
+                      2. Sumber Kedua: Link Video YouTube Pendukung (Opsional)
                     </label>
                     <input
                       type="url"
@@ -453,13 +472,13 @@ export default function AdminTeacherPage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Ringkasan Materi / Tugas Siswa
+                      Ringkasan Materi / Instruksi Tugas Siswa
                     </label>
                     <textarea
                       rows={3}
                       value={lessonContent}
                       onChange={(e) => setLessonContent(e.target.value)}
-                      placeholder="Tulis catatan pelajaran atau instruksi tugas di sini..."
+                      placeholder="Tulis instruksi belajar atau catatan materi di sini..."
                       className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
                     />
                   </div>
@@ -492,8 +511,12 @@ export default function AdminTeacherPage() {
                             {l.order_index}. {l.title}
                           </p>
                           {l.youtube_url && (
-                            <p className="text-xs text-red-600 flex items-center gap-1 mt-0.5 truncate">
-                              <Video className="w-3.5 h-3.5 shrink-0" />
+                            <p className="text-xs text-emerald-700 flex items-center gap-1 mt-0.5 truncate">
+                              {l.youtube_url.includes('youtube') || l.youtube_url.includes('youtu.be') ? (
+                                <Video className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                              ) : (
+                                <Globe className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              )}
                               {l.youtube_url}
                             </p>
                           )}
