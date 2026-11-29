@@ -47,13 +47,19 @@ export default function CertificatePage({
 
       const [{ data: profile }, { data: course }, { data: lessons }] = await Promise.all([
         supabase.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
-        supabase.from('courses').select('title').eq('id', courseId).single(),
+        supabase.from('courses').select('title, certificate_enabled').eq('id', courseId).single(),
         supabase.from('lessons').select('id').eq('course_id', courseId),
       ])
 
       const lessonIds = (lessons || []).map((l) => l.id)
       if (!course || lessonIds.length === 0) {
         setErrorMsg('Data program pelatihan tidak ditemukan.')
+        setLoading(false)
+        return
+      }
+
+      if (!course.certificate_enabled) {
+        setErrorMsg('Sertifikat untuk program ini belum diaktifkan karena penyusunan materi masih berlangsung.')
         setLoading(false)
         return
       }
@@ -136,7 +142,7 @@ export default function CertificatePage({
   if (errorMsg || !cert) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center space-y-4">
-        <p className="text-slate-700 font-semibold">{errorMsg || 'Sertifikat belum tersedia.'}</p>
+        <p className="text-slate-700 font-semibold max-w-md">{errorMsg || 'Sertifikat belum tersedia.'}</p>
         <Link
           href={`/courses/${courseId}`}
           className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold"
