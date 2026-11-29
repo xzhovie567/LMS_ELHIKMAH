@@ -1,5 +1,5 @@
 'use client'
-
+export const dynamic = 'force-dynamic';
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -18,12 +18,15 @@ import {
   HelpCircle,
   Award,
   RotateCcw,
+  Sparkles,
+  Presentation,
 } from 'lucide-react'
 
 interface Lesson {
   id: string
   title: string
   youtube_url: string | null
+  mpi_url: string | null
   content: string | null
   order_index: number
 }
@@ -52,7 +55,8 @@ const PASSING_SCORE = 70
 function getYoutubeEmbedUrl(url: string | null): string | null {
   if (!url) return null
   try {
-    const regExp = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+    const regExp =
+      /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
     const match = url.match(regExp)
     if (match && match[1]) {
       return `https://www.youtube-nocookie.com/embed/${match[1]}?rel=0&modestbranding=1`
@@ -63,9 +67,35 @@ function getYoutubeEmbedUrl(url: string | null): string | null {
   return null
 }
 
+function getSlideEmbedUrl(url: string | null): string | null {
+  if (!url) return null
+  const trimmed = url.trim()
+  // 1. Otomatis ubah link Google Slides /edit atau /pub menjadi mode /embed
+  if (trimmed.includes('docs.google.com/presentation')) {
+    const baseMatch = trimmed.match(/(https:\/\/docs\.google\.com\/presentation\/d\/[a-zA-Z0-9_-]+)/)
+    if (baseMatch && baseMatch[1]) {
+      return `${baseMatch[1]}/embed?start=false&loop=false&delayms=3000`
+    }
+  }
+  // 2. Otomatis ubah link PDF Google Drive (/view) menjadi /preview agar tampil langsung
+  if (trimmed.includes('drive.google.com/file/d/')) {
+    const driveMatch = trimmed.match(/(https:\/\/drive\.google\.com\/file\/d\/[a-zA-Z0-9_-]+)/)
+    if (driveMatch && driveMatch[1]) {
+      return `${driveMatch[1]}/preview`
+    }
+  }
+  return trimmed
+}
+
 function parseLessonMedia(lesson: Lesson | null) {
   if (!lesson) {
-    return { mpiUrl: null, youtubeEmbed: null, cleanContent: '' }
+    return {
+      slideEmbed: null,
+      slideRawUrl: null,
+      youtubeEmbed: null,
+      mpiLauncherUrl: null,
+      cleanContent: '',
+    }
   }
 
   let rawContent = lesson.content || ''
@@ -79,18 +109,23 @@ function parseLessonMedia(lesson: Lesson | null) {
 
   const primaryUrl = lesson.youtube_url?.trim() || null
   const primaryAsYt = getYoutubeEmbedUrl(primaryUrl)
+  const mpiLauncherUrl = lesson.mpi_url?.trim() || null
 
   if (primaryAsYt) {
     return {
-      mpiUrl: null,
+      slideEmbed: null,
+      slideRawUrl: null,
       youtubeEmbed: primaryAsYt,
+      mpiLauncherUrl,
       cleanContent: rawContent,
     }
   }
 
   return {
-    mpiUrl: primaryUrl,
+    slideEmbed: getSlideEmbedUrl(primaryUrl),
+    slideRawUrl: primaryUrl,
     youtubeEmbed: getYoutubeEmbedUrl(secondaryYtUrl),
+    mpiLauncherUrl,
     cleanContent: rawContent,
   }
 }
@@ -108,10 +143,14 @@ export default function CoursePlayerPage() {
   const [scoresMap, setScoresMap] = useState<Record<string, number>>({})
   const [questions, setQuestions] = useState<Question[]>([])
   const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({})
-  const [quizResult, setQuizResult] = useState<{ score: number; passed: boolean; correct: number; total: number } | null>(null)
+  const [quizResult, setQuizResult] = useState<{
+    score: number
+    passed: boolean
+    correct: number
+    total: number
+  } | null>(null)
   const [submittingQuiz, setSubmittingQuiz] = useState(false)
   const [loadingQuestions, setLoadingQuestions] = useState(false)
-
   const [userId, setUserId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [savingProgress, setSavingProgress] = useState(false)
@@ -175,13 +214,11 @@ export default function CoursePlayerPage() {
       setLoadingQuestions(true)
       setAnswers({})
       setQuizResult(null)
-
       const { data } = await supabase
         .from('lesson_questions')
         .select('*')
         .eq('lesson_id', lessonId)
         .order('order_index', { ascending: true })
-
       setQuestions((data as Question[]) || [])
       setLoadingQuestions(false)
     },
@@ -219,7 +256,6 @@ export default function CoursePlayerPage() {
   const toggleManualComplete = async (lessonId: string) => {
     if (!userId) return
     setSavingProgress(true)
-
     const alreadyDone = completedIds.has(lessonId)
     const nextState = !alreadyDone
 
@@ -241,7 +277,6 @@ export default function CoursePlayerPage() {
         return updated
       })
     }
-
     setSavingProgress(false)
   }
 
@@ -250,12 +285,13 @@ export default function CoursePlayerPage() {
 
     const unanswered = questions.filter((q) => !answers[q.id])
     if (unanswered.length > 0) {
-      alert(`Masih ada ${unanswered.length} soal yang belum dijawab. Silakan lengkapi semua soal terlebih dahulu!`)
+      alert(
+        `Masih ada ${unanswered.length} soal yang belum dijawab. Silakan lengkapi semua soal terlebih dahulu!`
+      )
       return
     }
 
     setSubmittingQuiz(true)
-
     let correctCount = 0
     questions.forEach((q) => {
       if (answers[q.id] === q.correct_option) {
@@ -265,7 +301,6 @@ export default function CoursePlayerPage() {
 
     const score = Math.round((correctCount / questions.length) * 100)
     const passed = score >= PASSING_SCORE
-
     const prevBest = scoresMap[activeLesson.id] ?? 0
     const bestScore = Math.max(prevBest, score)
 
@@ -299,10 +334,13 @@ export default function CoursePlayerPage() {
     )
   }
 
-  const { mpiUrl, youtubeEmbed, cleanContent } = parseLessonMedia(activeLesson)
+  const { slideEmbed, slideRawUrl, youtubeEmbed, mpiLauncherUrl, cleanContent } =
+    parseLessonMedia(activeLesson)
   const isCurrentCompleted = activeLesson ? completedIds.has(activeLesson.id) : false
   const hasQuiz = questions.length > 0
   const savedScore = activeLesson ? scoresMap[activeLesson.id] : undefined
+  const isCourseCompleted =
+    lessons.length > 0 && lessons.every((l) => completedIds.has(l.id))
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -353,28 +391,30 @@ export default function CoursePlayerPage() {
             </div>
           ) : (
             <>
-              {/* 1. SUMBER UTAMA: KOTAK PREVIEW MPI + TOMBOL LAYAR PENUH */}
-              {mpiUrl && (
+              {/* 1. SUMBER PERTAMA: GOOGLE SLIDES / PDF / PRESENTASI MATERI */}
+              {slideEmbed && (
                 <div className="bg-white rounded-2xl border border-emerald-200 overflow-hidden shadow-sm">
                   <div className="bg-emerald-50/80 px-4 py-3 border-b border-emerald-100 flex items-center justify-between gap-3">
                     <span className="text-xs font-bold text-emerald-800 flex items-center gap-1.5">
-                      <Globe className="w-4 h-4 text-emerald-600" />
-                      Multimedia Pembelajaran Interaktif (MPI)
+                      <Presentation className="w-4 h-4 text-emerald-600" />
+                      Sumber 1 • Slide / Modul PDF Materi
                     </span>
-                    <a
-                      href={mpiUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg transition"
-                    >
-                      Buka MPI Layar Penuh
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                    {slideRawUrl && (
+                      <a
+                        href={slideRawUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-lg transition"
+                      >
+                        Buka Layar Penuh
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                    )}
                   </div>
                   <div className="aspect-video w-full bg-slate-100">
                     <iframe
-                      src={mpiUrl}
-                      title={`MPI - ${activeLesson.title}`}
+                      src={slideEmbed}
+                      title={`Materi - ${activeLesson.title}`}
                       className="w-full h-full border-0"
                       allowFullScreen
                     />
@@ -382,14 +422,13 @@ export default function CoursePlayerPage() {
                 </div>
               )}
 
-              {/* 2. SUMBER KEDUA: VIDEO YOUTUBE PENDUKUNG */}
+              {/* 2. SUMBER KEDUA: VIDEO YOUTUBE PENJELASAN */}
               {youtubeEmbed && (
                 <div className="space-y-2">
-                  {mpiUrl && (
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                      Sumber Kedua • Video Pendukung Materi
-                    </p>
-                  )}
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                    <PlayCircle className="w-3.5 h-3.5 text-red-600" />
+                    Sumber 2 • Video Penjelasan Materi
+                  </p>
                   <div className="bg-black rounded-2xl overflow-hidden shadow-md aspect-video">
                     <iframe
                       src={youtubeEmbed}
@@ -402,7 +441,38 @@ export default function CoursePlayerPage() {
                 </div>
               )}
 
-              {/* 3. RINGKASAN & STATUS PENYELESAIAN BAB */}
+              {/* 3. SUMBER KETIGA: KARTU PELUNCUR MPI INTERAKTIF (LAYAR PENUH) */}
+              {mpiLauncherUrl && (
+                <div className="rounded-2xl bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 border-2 border-amber-300/80 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                      <Sparkles className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                        Sumber 3 • Kartu Peluncur MPI Interaktif
+                      </span>
+                      <h3 className="font-bold text-slate-900 text-base mt-0.5">
+                        Eksplorasi Multimedia Pembelajaran Interaktif (MPI)
+                      </h3>
+                      <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                        Klik tombol peluncur di samping untuk membuka simulasi, kuis interaktif, dan media belajar layar penuh.
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href={mpiLauncherUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-sm shadow transition shrink-0"
+                  >
+                    Luncurkan MPI
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+                </div>
+              )}
+
+              {/* RINGKASAN & STATUS PENYELESAIAN BAB */}
               <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
                   <div>
@@ -451,11 +521,12 @@ export default function CoursePlayerPage() {
                 </div>
 
                 <div className="mt-5 prose max-w-none text-slate-700 whitespace-pre-line leading-relaxed text-sm sm:text-base">
-                  {cleanContent || 'Pelajari MPI dan video di atas dengan saksama sebelum mengerjakan evaluasi pemahaman.'}
+                  {cleanContent ||
+                    'Pelajari Slide, Video, dan MPI Interaktif di atas dengan saksama sebelum mengerjakan evaluasi pemahaman.'}
                 </div>
               </div>
 
-              {/* 4. EVALUASI / KUIS PEMAHAMAN BAB (5 - 20 SOAL) */}
+              {/* EVALUASI / KUIS PEMAHAMAN BAB */}
               {loadingQuestions ? (
                 <div className="bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-500">
                   Memuat soal pemahaman...
@@ -499,9 +570,10 @@ export default function CoursePlayerPage() {
                               Jawaban benar: {quizResult.correct} dari {quizResult.total} soal.{' '}
                               {quizResult.passed
                                 ? 'Status bab otomatis Selesai dan bab berikutnya sudah terbuka!'
-                                : 'Silakan pelajari ulang MPI di atas lalu kerjakan kembali kuis ini.'}
+                                : 'Silakan pelajari ulang materi di atas lalu kerjakan kembali kuis ini.'}
                             </p>
                           </div>
+
                           {!quizResult.passed && (
                             <button
                               onClick={() => {
@@ -520,7 +592,10 @@ export default function CoursePlayerPage() {
 
                     <div className="space-y-5">
                       {questions.map((q, idx) => (
-                        <div key={q.id} className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+                        <div
+                          key={q.id}
+                          className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3"
+                        >
                           <p className="font-semibold text-sm sm:text-base text-slate-900 leading-snug">
                             {idx + 1}. {q.question_text}
                           </p>
@@ -535,7 +610,6 @@ export default function CoursePlayerPage() {
                                   ? q.option_c
                                   : q.option_d
                               const selected = answers[q.id] === opt
-
                               return (
                                 <button
                                   key={opt}
@@ -580,6 +654,29 @@ export default function CoursePlayerPage() {
                   </div>
                 )
               )}
+
+              {/* KARTU SERTIFIKAT OTOMATIS SAAT 100% BAB SELESAI */}
+              {isCourseCompleted && (
+                <div className="p-6 rounded-2xl bg-gradient-to-r from-emerald-800 to-teal-700 text-white shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div>
+                    <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                      Selamat! Pelatihan Tuntas 100%
+                    </span>
+                    <h3 className="text-lg font-bold mt-0.5">
+                      Sertifikat Kelulusan Resmi Anda Telah Terbit
+                    </h3>
+                    <p className="text-xs text-emerald-100 mt-1">
+                      Dilengkapi QR Code tanda tangan digital dari LKP. El Hikmah Education Center.
+                    </p>
+                  </div>
+                  <Link
+                    href={`/certificate/${courseId}`}
+                    className="shrink-0 px-5 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-bold text-sm shadow transition"
+                  >
+                    Lihat &amp; Unduh Sertifikat
+                  </Link>
+                </div>
+              )}
             </>
           )}
         </div>
@@ -619,7 +716,6 @@ export default function CoursePlayerPage() {
                       ) : (
                         <Circle className="w-5 h-5 text-slate-300 shrink-0 mt-0.5" />
                       )}
-
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold leading-snug">
                           {lesson.order_index}. {lesson.title}
@@ -631,11 +727,15 @@ export default function CoursePlayerPage() {
                             </span>
                           ) : lesson.youtube_url && !isYtOnly ? (
                             <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                              <Globe className="w-3.5 h-3.5" /> MPI Interaktif
+                              <Presentation className="w-3.5 h-3.5" /> Slide/PDF {lesson.mpi_url ? '+ MPI' : ''}
                             </span>
                           ) : isYtOnly ? (
                             <span className="inline-flex items-center gap-1 text-red-600">
-                              <PlayCircle className="w-3.5 h-3.5" /> Video
+                              <PlayCircle className="w-3.5 h-3.5" /> Video {lesson.mpi_url ? '+ MPI' : ''}
+                            </span>
+                          ) : lesson.mpi_url ? (
+                            <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
+                              <Globe className="w-3.5 h-3.5" /> MPI Interaktif
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1">
