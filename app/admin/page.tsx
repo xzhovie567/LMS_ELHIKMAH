@@ -110,7 +110,6 @@ export default function AdminTeacherPage() {
   const [exporting, setExporting] = useState(false)
   const [togglingCert, setTogglingCert] = useState(false)
 
-  // Form Buat Kelas Baru
   const [title, setTitle] = useState('')
   const [subject, setSubject] = useState('Matematika')
   const [classGroup, setClassGroup] = useState('Kelas 8A')
@@ -118,7 +117,6 @@ export default function AdminTeacherPage() {
   const [description, setDescription] = useState('')
   const [creatingCourse, setCreatingCourse] = useState(false)
 
-  // Form Tambah / Edit Materi (3 Sumber)
   const [editingLessonId, setEditingLessonId] = useState<string | null>(null)
   const [lessonTitle, setLessonTitle] = useState('')
   const [slideUrl, setSlideUrl] = useState('')
@@ -128,7 +126,6 @@ export default function AdminTeacherPage() {
   const [orderIndex, setOrderIndex] = useState(1)
   const [savingLesson, setSavingLesson] = useState(false)
 
-  // Kelola & Edit Soal Kuis Bab (5 - 20 Soal)
   const [quizLesson, setQuizLesson] = useState<Lesson | null>(null)
   const [questions, setQuestions] = useState<Question[]>([])
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
@@ -141,7 +138,6 @@ export default function AdminTeacherPage() {
   const [bulkText, setBulkText] = useState('')
   const [savingQuestion, setSavingQuestion] = useState(false)
 
-  // Kelola Lembar Tugas Praktik & Penilaian Siswa per Bab
   const [taskLesson, setTaskLesson] = useState<Lesson | null>(null)
   const [taskTitle, setTaskTitle] = useState('')
   const [taskInstructions, setTaskInstructions] = useState('')
@@ -836,7 +832,6 @@ export default function AdminTeacherPage() {
               </select>
             </div>
 
-            {/* SAKELAR ON/OFF SERTIFIKAT KELULUSAN */}
             {activeCourse && (
               <div
                 className={`mb-5 p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
@@ -1012,7 +1007,6 @@ export default function AdminTeacherPage() {
                   </button>
                 </form>
 
-                {/* Daftar Bab */}
                 <div className="space-y-2.5">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                     Daftar Bab Tersimpan ({lessons.length})
@@ -1042,4 +1036,439 @@ export default function AdminTeacherPage() {
                               l.youtube_url.includes('youtu.be') ? (
                                 <Video className="w-3.5 h-3.5 text-red-600 shrink-0" />
                               ) : (
-                                <Globe className="
+                                <Globe className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              )}
+                              {l.youtube_url}
+                            </p>
+                          )}
+                          {l.mpi_url && (
+                            <p className="text-xs text-amber-700 flex items-center gap-1 truncate">
+                              <ExternalLink className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              MPI: {l.mpi_url}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => startEditLesson(l)}
+                            className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition"
+                            title="Edit Judul / Slide / Video / MPI Bab"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => loadQuestionsForLesson(l)}
+                            className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition"
+                          >
+                            <HelpCircle className="w-3.5 h-3.5" />
+                            Kuis
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => loadTaskForLesson(l)}
+                            className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 transition"
+                          >
+                            <ClipboardList className="w-3.5 h-3.5" />
+                            Lembar Tugas
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLesson(l.id)}
+                            className="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition"
+                            title="Hapus Materi"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {taskLesson && (
+                  <div className="mt-6 p-5 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-xs font-bold uppercase text-indigo-800">
+                          Lembar Tugas Praktik & Pengumpulan Karya
+                        </span>
+                        <h4 className="font-bold text-slate-900 text-base">
+                          {taskLesson.order_index}. {taskLesson.title}
+                        </h4>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setTaskLesson(null)}
+                        className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-800"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <form
+                      onSubmit={handleSaveTask}
+                      className="space-y-3 bg-white p-4 rounded-xl border border-indigo-200/80"
+                    >
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Judul Lembar Tugas
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={taskTitle}
+                          onChange={(e) => setTaskTitle(e.target.value)}
+                          placeholder="Contoh: Tugas Praktik Dialog Perkenalan Diri"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Instruksi Tugas untuk Siswa
+                        </label>
+                        <textarea
+                          rows={3}
+                          required
+                          value={taskInstructions}
+                          onChange={(e) => setTaskInstructions(e.target.value)}
+                          placeholder="Tuliskan perintah tugas secara jelas. Siswa dapat mengetik jawaban langsung dan/atau menempelkan link Google Docs, Drive, Canva, maupun video praktik..."
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Link Lampiran Contoh / Template LKPD (Opsional)
+                        </label>
+                        <input
+                          type="url"
+                          value={taskAttachmentUrl}
+                          onChange={(e) => setTaskAttachmentUrl(e.target.value)}
+                          placeholder="https://docs.google.com/... (Kosongkan jika tidak ada)"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs"
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        {hasExistingTask ? (
+                          <button
+                            type="button"
+                            onClick={handleDeleteTask}
+                            className="text-xs font-semibold text-red-600 hover:underline"
+                          >
+                            Hapus Tugas Bab Ini
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                        <button
+                          type="submit"
+                          disabled={savingTask}
+                          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold"
+                        >
+                          {savingTask ? 'Menyimpan...' : 'Simpan Lembar Tugas'}
+                        </button>
+                      </div>
+                    </form>
+
+                    <div className="space-y-2.5">
+                      <h5 className="text-xs font-bold uppercase tracking-wider text-indigo-900">
+                        Kiriman Tugas Siswa ({submissions.length})
+                      </h5>
+
+                      {submissions.length === 0 ? (
+                        <p className="text-xs text-slate-500 bg-white p-4 rounded-xl border border-slate-200 text-center">
+                          Belum ada siswa yang mengumpulkan tugas pada bab ini.
+                        </p>
+                      ) : (
+                        submissions.map((sub) => {
+                          const prof = Array.isArray(sub.profiles)
+                            ? sub.profiles[0]
+                            : sub.profiles
+                          const studentName = prof?.full_name || 'Siswa'
+                          const draft = gradeDrafts[sub.id] || { score: '', feedback: '' }
+
+                          return (
+                            <div
+                              key={sub.id}
+                              className="bg-white p-4 rounded-xl border border-slate-200 space-y-2.5 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <p className="font-bold text-slate-900 text-sm">{studentName}</p>
+                                <span className="text-[11px] text-slate-400">
+                                  Dikirim:{' '}
+                                  {new Date(sub.submitted_at).toLocaleDateString('id-ID', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    year: 'numeric',
+                                  })}
+                                </span>
+                              </div>
+
+                              {sub.answer_text && (
+                                <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 text-slate-700 whitespace-pre-line">
+                                  {sub.answer_text}
+                                </div>
+                              )}
+
+                              {sub.submission_url && (
+                                <a
+                                  href={sub.submission_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg border border-indigo-200"
+                                >
+                                  Buka Link Tugas / Karya Siswa
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                </a>
+                              )}
+
+                              <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row gap-2">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  placeholder="Nilai (0-100)"
+                                  value={draft.score}
+                                  onChange={(e) =>
+                                    setGradeDrafts((prev) => ({
+                                      ...prev,
+                                      [sub.id]: { ...draft, score: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full sm:w-28 px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Catatan / umpan balik guru..."
+                                  value={draft.feedback}
+                                  onChange={(e) =>
+                                    setGradeDrafts((prev) => ({
+                                      ...prev,
+                                      [sub.id]: { ...draft, feedback: e.target.value },
+                                    }))
+                                  }
+                                  className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={savingGradeId === sub.id}
+                                  onClick={() => handleSaveSubmissionGrade(sub.id)}
+                                  className="inline-flex items-center justify-center gap-1 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  {savingGradeId === sub.id ? '...' : 'Simpan Nilai'}
+                                </button>
+                              </div>
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {quizLesson && (
+                  <div className="mt-6 p-5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="text-xs font-bold uppercase text-amber-800">
+                          Bank Soal Pemahaman (Syarat Lulus Bab)
+                        </span>
+                        <h4 className="font-bold text-slate-900 text-base">
+                          {quizLesson.order_index}. {quizLesson.title} ({questions.length} Soal)
+                        </h4>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuizLesson(null)
+                          resetQuestionForm()
+                        }}
+                        className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-800"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <form
+                      onSubmit={handleSaveSingleQuestion}
+                      className={`space-y-2.5 p-4 rounded-xl border ${
+                        editingQuestionId
+                          ? 'bg-sky-50 border-sky-300'
+                          : 'bg-white border-amber-200/80'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-bold text-slate-700">
+                          {editingQuestionId
+                            ? '✏️ Edit Soal Terpilih'
+                            : '+ Tambah Soal Satuan'}
+                        </p>
+                        {editingQuestionId && (
+                          <button
+                            type="button"
+                            onClick={resetQuestionForm}
+                            className="text-xs text-slate-600 underline"
+                          >
+                            Batal Edit
+                          </button>
+                        )}
+                      </div>
+
+                      <input
+                        type="text"
+                        required
+                        value={qText}
+                        onChange={(e) => setQText(e.target.value)}
+                        placeholder="Tulis pertanyaan pemahaman..."
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          required
+                          value={optA}
+                          onChange={(e) => setOptA(e.target.value)}
+                          placeholder="Opsi A"
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={optB}
+                          onChange={(e) => setOptB(e.target.value)}
+                          placeholder="Opsi B"
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={optC}
+                          onChange={(e) => setOptC(e.target.value)}
+                          placeholder="Opsi C"
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        />
+                        <input
+                          type="text"
+                          required
+                          value={optD}
+                          onChange={(e) => setOptD(e.target.value)}
+                          placeholder="Opsi D"
+                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-3 pt-1">
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="font-semibold text-slate-600">Kunci Jawaban:</span>
+                          <select
+                            value={correctOpt}
+                            onChange={(e) => setCorrectOpt(e.target.value as 'A' | 'B' | 'C' | 'D')}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold bg-white"
+                          >
+                            <option value="A">A</option>
+                            <option value="B">B</option>
+                            <option value="C">C</option>
+                            <option value="D">D</option>
+                          </select>
+                        </div>
+                        <button
+                          type="submit"
+                          disabled={savingQuestion}
+                          className={`px-4 py-2 rounded-lg text-white text-xs font-bold ${
+                            editingQuestionId
+                              ? 'bg-sky-600 hover:bg-sky-700'
+                              : 'bg-emerald-600 hover:bg-emerald-700'
+                          }`}
+                        >
+                          {editingQuestionId ? 'Simpan Perubahan Soal' : 'Simpan Soal'}
+                        </button>
+                      </div>
+                    </form>
+
+                    {!editingQuestionId && (
+                      <div className="space-y-2 bg-white p-4 rounded-xl border border-amber-200/80">
+                        <p className="text-xs font-bold text-slate-700">
+                          ⚡ Impor Cepat 5–20 Soal Sekaligus (1 Baris = 1 Soal)
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Format: <code>Pertanyaan | Opsi A | Opsi B | Opsi C | Opsi D | Kunci(A/B/C/D)</code>
+                        </p>
+                        <textarea
+                          rows={4}
+                          value={bulkText}
+                          onChange={(e) => setBulkText(e.target.value)}
+                          placeholder={`What do you say when you meet someone in the morning? | Good night | Good morning | Good bye | See you | B\nHow do you ask someone's name politely? | Who are you? | Give me name | May I know your name? | Tell name | C`}
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleBulkImportQuestions}
+                          disabled={savingQuestion}
+                          className="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
+                        >
+                          Impor Semua Soal di Atas
+                        </button>
+                      </div>
+                    )}
+
+                    <div className="space-y-2">
+                      {questions.map((q, i) => (
+                        <div
+                          key={q.id}
+                          className={`p-3 rounded-xl border flex items-start justify-between gap-2 text-xs ${
+                            editingQuestionId === q.id
+                              ? 'bg-sky-50 border-sky-400'
+                              : 'bg-white border-slate-200'
+                          }`}
+                        >
+                          <div>
+                            <p className="font-bold text-slate-800">
+                              {i + 1}. {q.question_text}
+                            </p>
+                            <p className="text-slate-500 mt-1">
+                              A. {q.option_a} | B. {q.option_b} | C. {q.option_c} | D. {q.option_d}{' '}
+                              <span className="font-bold text-emerald-700">
+                                (Kunci: {q.correct_option})
+                              </span>
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => startEditQuestion(q)}
+                              className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"
+                              title="Edit Soal"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteQuestion(q.id)}
+                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
+                              title="Hapus Soal"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </main>
+    </div>
+  )
+}
