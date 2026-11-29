@@ -20,6 +20,8 @@ import {
   ExternalLink,
   Award,
   Lock,
+  ClipboardList,
+  CheckCircle2,
 } from 'lucide-react'
 
 interface Course {
@@ -52,6 +54,18 @@ interface Question {
   option_d: string
   correct_option: 'A' | 'B' | 'C' | 'D'
   order_index: number
+}
+
+interface StudentSubmission {
+  id: string
+  lesson_id: string
+  user_id: string
+  answer_text: string | null
+  submission_url: string | null
+  score: number | null
+  teacher_feedback: string | null
+  submitted_at: string
+  profiles?: { full_name: string | null } | { full_name: string | null }[]
 }
 
 function splitLessonFields(lesson: Lesson) {
@@ -127,6 +141,19 @@ export default function AdminTeacherPage() {
   const [bulkText, setBulkText] = useState('')
   const [savingQuestion, setSavingQuestion] = useState(false)
 
+  // Kelola Lembar Tugas Praktik & Penilaian Siswa per Bab
+  const [taskLesson, setTaskLesson] = useState<Lesson | null>(null)
+  const [taskTitle, setTaskTitle] = useState('')
+  const [taskInstructions, setTaskInstructions] = useState('')
+  const [taskAttachmentUrl, setTaskAttachmentUrl] = useState('')
+  const [hasExistingTask, setHasExistingTask] = useState(false)
+  const [savingTask, setSavingTask] = useState(false)
+  const [submissions, setSubmissions] = useState<StudentSubmission[]>([])
+  const [gradeDrafts, setGradeDrafts] = useState<
+    Record<string, { score: string; feedback: string }>
+  >({})
+  const [savingGradeId, setSavingGradeId] = useState<string | null>(null)
+
   const loadTeacherData = useCallback(async () => {
     setLoading(true)
     const {
@@ -184,6 +211,7 @@ export default function AdminTeacherPage() {
   )
 
   const loadQuestionsForLesson = async (lesson: Lesson) => {
+    setTaskLesson(null)
     setQuizLesson(lesson)
     resetQuestionForm()
     const { data } = await supabase
@@ -192,6 +220,49 @@ export default function AdminTeacherPage() {
       .eq('lesson_id', lesson.id)
       .order('order_index', { ascending: true })
     setQuestions((data as Question[]) || [])
+  }
+
+  const loadTaskForLesson = async (lesson: Lesson) => {
+    setQuizLesson(null)
+    setTaskLesson(lesson)
+    setTaskTitle('')
+    setTaskInstructions('')
+    setTaskAttachmentUrl('')
+    setHasExistingTask(false)
+    setSubmissions([])
+
+    const [{ data: existingTask }, { data: subs }] = await Promise.all([
+      supabase
+        .from('lesson_assignments')
+        .select('*')
+        .eq('lesson_id', lesson.id)
+        .maybeSingle(),
+      supabase
+        .from('lesson_submissions')
+        .select('*, profiles(full_name)')
+        .eq('lesson_id', lesson.id)
+        .order('submitted_at', { ascending: false }),
+    ])
+
+    if (existingTask) {
+      setHasExistingTask(true)
+      setTaskTitle(existingTask.title || '')
+      setTaskInstructions(existingTask.instructions || '')
+      setTaskAttachmentUrl(existingTask.attachment_url || '')
+    } else {
+      setTaskTitle(`Tugas Praktik - ${lesson.title}`)
+    }
+
+    const subList = (subs as StudentSubmission[]) || []
+    setSubmissions(subList)
+    const drafts: Record<string, { score: string; feedback: string }> = {}
+    subList.forEach((s) => {
+      drafts[s.id] = {
+        score: s.score !== null && s.score !== undefined ? String(s.score) : '',
+        feedback: s.teacher_feedback || '',
+      }
+    })
+    setGradeDrafts(drafts)
   }
 
   useEffect(() => {
@@ -344,6 +415,66 @@ export default function AdminTeacherPage() {
     setSavingLesson(false)
   }
 
+  const handleSaveTask = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!taskLesson || !taskTitle.trim() || !taskInstructions.trim()) return
+    setSavingTask(true)
+
+    const { error } = await supabase.from('lesson_assignments').upsert(
+      {
+        lesson_id: taskLesson.id,
+        title: taskTitle.trim(),
+        instructions: taskInstructions.trim(),
+        attachment_url: taskAttachmentUrl.trim() || null,
+      },
+      { onConflict: 'lesson_id' }
+    )
+
+    if (!error) {
+      setHasExistingTask(true)
+      alert('Lembar tugas berhasil disimpan dan langsung tampil di halaman siswa!')
+    } else {
+      alert('Gagal menyimpan lembar tugas: ' + error.message)
+    }
+    setSavingTask(false)
+  }
+
+  const handleDeleteTask = async () => {
+    if (!taskLesson) return
+    if (!confirm('Hapus lembar tugas dari bab ini?')) return
+    await supabase.from('lesson_assignments').delete().eq('lesson_id', taskLesson.id)
+    setHasExistingTask(false)
+    setTaskInstructions('')
+    setTaskAttachmentUrl('')
+  }
+
+  const handleSaveSubmissionGrade = async (subId: string) => {
+    const draft = gradeDrafts[subId]
+    if (!draft) return
+    const numScore = draft.score.trim() === '' ? null : Number(draft.score)
+    if (numScore !== null && (isNaN(numScore) || numScore < 0 || numScore > 100)) {
+      alert('Nilai harus berupa angka antara 0 sampai 100.')
+      return
+    }
+
+    setSavingGradeId(subId)
+    const { error } = await supabase
+      .from('lesson_submissions')
+      .update({
+        score: numScore,
+        teacher_feedback: draft.feedback.trim() || null,
+        graded_at: new Date().toISOString(),
+      })
+      .eq('id', subId)
+
+    if (!error && taskLesson) {
+      await loadTaskForLesson(taskLesson)
+    } else if (error) {
+      alert('Gagal menyimpan nilai tugas: ' + error.message)
+    }
+    setSavingGradeId(null)
+  }
+
   const handleSaveSingleQuestion = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!quizLesson || !qText.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim())
@@ -442,9 +573,10 @@ export default function AdminTeacherPage() {
   }
 
   const handleDeleteLesson = async (lessonId: string) => {
-    if (!confirm('Hapus materi ini beserta seluruh soal kuis di dalamnya?')) return
+    if (!confirm('Hapus materi ini beserta seluruh soal kuis & tugas di dalamnya?')) return
     await supabase.from('lessons').delete().eq('id', lessonId)
     if (quizLesson?.id === lessonId) setQuizLesson(null)
+    if (taskLesson?.id === lessonId) setTaskLesson(null)
     if (editingLessonId === lessonId) resetLessonForm()
     await loadLessons(selectedCourseId)
   }
@@ -484,17 +616,37 @@ export default function AdminTeacherPage() {
               .in('lesson_id', lessonIds)
           : { data: [] }
 
+      const { data: allTaskGrades } =
+        lessonIds.length > 0
+          ? await supabase
+              .from('lesson_submissions')
+              .select('user_id, lesson_id, score')
+              .in('lesson_id', lessonIds)
+          : { data: [] }
+
       const rows = (enrollments || []).map((enr, idx) => {
         const prof = Array.isArray(enr.profiles) ? enr.profiles[0] : enr.profiles
         const studentName = prof?.full_name || 'Siswa'
         const doneCount = (allProgress || []).filter((p) => p.user_id === enr.user_id).length
         const studentScores = (allScores || []).filter((s) => s.user_id === enr.user_id)
-        const avgScore =
+        const avgQuiz =
           studentScores.length > 0
             ? Math.round(
                 studentScores.reduce((acc, cur) => acc + cur.score, 0) / studentScores.length
               )
             : 0
+
+        const studentTasks = (allTaskGrades || []).filter(
+          (t) => t.user_id === enr.user_id && t.score !== null && t.score !== undefined
+        )
+        const avgTask =
+          studentTasks.length > 0
+            ? Math.round(
+                studentTasks.reduce((acc, cur) => acc + Number(cur.score), 0) /
+                  studentTasks.length
+              )
+            : 0
+
         const total = lessonIds.length
         const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0
 
@@ -506,7 +658,8 @@ export default function AdminTeacherPage() {
           'Bab Selesai': doneCount,
           'Total Bab': total,
           'Persentase (%)': `${pct}%`,
-          'Rata-rata Nilai Kuis': studentScores.length > 0 ? avgScore : 'Belum Kuis',
+          'Rata-rata Nilai Kuis': studentScores.length > 0 ? avgQuiz : 'Belum Kuis',
+          'Rata-rata Nilai Tugas': studentTasks.length > 0 ? avgTask : 'Belum Dinilai',
           'Tanggal Bergabung': new Date(enr.enrolled_at).toLocaleDateString('id-ID'),
         }
       })
@@ -549,7 +702,7 @@ export default function AdminTeacherPage() {
             <div>
               <h1 className="font-bold text-slate-900">Panel Guru & Manajemen Kelas</h1>
               <p className="text-xs text-slate-500">
-                Kelola Google Slides/PDF, Video, Kartu Peluncur MPI, & Rekap Excel
+                Kelola Google Slides/PDF, Video, MPI, Kuis, & Lembar Tugas Siswa
               </p>
             </div>
           </div>
@@ -661,7 +814,7 @@ export default function AdminTeacherPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-4 border-b border-slate-100">
               <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
                 <BookOpen className="w-5 h-5 text-emerald-600" />
-                Kelola 3 Sumber Materi & Soal
+                Kelola 3 Sumber Materi, Kuis & Tugas
               </h2>
 
               <select
@@ -670,6 +823,7 @@ export default function AdminTeacherPage() {
                   setSelectedCourseId(e.target.value)
                   resetLessonForm(1)
                   setQuizLesson(null)
+                  setTaskLesson(null)
                 }}
                 className="px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-medium bg-slate-50"
               >
@@ -888,250 +1042,4 @@ export default function AdminTeacherPage() {
                               l.youtube_url.includes('youtu.be') ? (
                                 <Video className="w-3.5 h-3.5 text-red-600 shrink-0" />
                               ) : (
-                                <Globe className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              )}
-                              {l.youtube_url}
-                            </p>
-                          )}
-                          {l.mpi_url && (
-                            <p className="text-xs text-amber-700 flex items-center gap-1 truncate">
-                              <ExternalLink className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                              MPI: {l.mpi_url}
-                            </p>
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => startEditLesson(l)}
-                            className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition"
-                            title="Edit Judul / Slide / Video / MPI Bab"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                            Edit
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => loadQuestionsForLesson(l)}
-                            className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition"
-                          >
-                            <HelpCircle className="w-3.5 h-3.5" />
-                            Soal Kuis
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteLesson(l.id)}
-                            className="p-2 text-slate-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition"
-                            title="Hapus Materi"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                {/* PANEL KELOLA & EDIT SOAL KUIS BAB (5 - 20 SOAL) */}
-                {quizLesson && (
-                  <div className="mt-6 p-5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-xs font-bold uppercase text-amber-800">
-                          Bank Soal Pemahaman (Syarat Lulus Bab)
-                        </span>
-                        <h4 className="font-bold text-slate-900 text-base">
-                          {quizLesson.order_index}. {quizLesson.title} ({questions.length} Soal)
-                        </h4>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuizLesson(null)
-                          resetQuestionForm()
-                        }}
-                        className="p-1.5 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-slate-800"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    {/* Input / Edit 1 Soal */}
-                    <form
-                      onSubmit={handleSaveSingleQuestion}
-                      className={`space-y-2.5 p-4 rounded-xl border ${
-                        editingQuestionId
-                          ? 'bg-sky-50 border-sky-300'
-                          : 'bg-white border-amber-200/80'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <p className="text-xs font-bold text-slate-700">
-                          {editingQuestionId
-                            ? '✏️ Edit Soal Terpilih'
-                            : '+ Tambah Soal Satuan'}
-                        </p>
-                        {editingQuestionId && (
-                          <button
-                            type="button"
-                            onClick={resetQuestionForm}
-                            className="text-xs text-slate-600 underline"
-                          >
-                            Batal Edit
-                          </button>
-                        )}
-                      </div>
-
-                      <input
-                        type="text"
-                        required
-                        value={qText}
-                        onChange={(e) => setQText(e.target.value)}
-                        placeholder="Tulis pertanyaan pemahaman..."
-                        className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          type="text"
-                          required
-                          value={optA}
-                          onChange={(e) => setOptA(e.target.value)}
-                          placeholder="Opsi A"
-                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                        />
-                        <input
-                          type="text"
-                          required
-                          value={optB}
-                          onChange={(e) => setOptB(e.target.value)}
-                          placeholder="Opsi B"
-                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                        />
-                        <input
-                          type="text"
-                          required
-                          value={optC}
-                          onChange={(e) => setOptC(e.target.value)}
-                          placeholder="Opsi C"
-                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                        />
-                        <input
-                          type="text"
-                          required
-                          value={optD}
-                          onChange={(e) => setOptD(e.target.value)}
-                          placeholder="Opsi D"
-                          className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs bg-white"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between gap-3 pt-1">
-                        <div className="flex items-center gap-2 text-xs">
-                          <span className="font-semibold text-slate-600">Kunci Jawaban:</span>
-                          <select
-                            value={correctOpt}
-                            onChange={(e) => setCorrectOpt(e.target.value as 'A' | 'B' | 'C' | 'D')}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 font-bold bg-white"
-                          >
-                            <option value="A">A</option>
-                            <option value="B">B</option>
-                            <option value="C">C</option>
-                            <option value="D">D</option>
-                          </select>
-                        </div>
-                        <button
-                          type="submit"
-                          disabled={savingQuestion}
-                          className={`px-4 py-2 rounded-lg text-white text-xs font-bold ${
-                            editingQuestionId
-                              ? 'bg-sky-600 hover:bg-sky-700'
-                              : 'bg-emerald-600 hover:bg-emerald-700'
-                          }`}
-                        >
-                          {editingQuestionId ? 'Simpan Perubahan Soal' : 'Simpan Soal'}
-                        </button>
-                      </div>
-                    </form>
-
-                    {/* Impor Cepat Massal (5-20 Soal Sekaligus) */}
-                    {!editingQuestionId && (
-                      <div className="space-y-2 bg-white p-4 rounded-xl border border-amber-200/80">
-                        <p className="text-xs font-bold text-slate-700">
-                          ⚡ Impor Cepat 5–20 Soal Sekaligus (1 Baris = 1 Soal)
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          Format: <code>Pertanyaan | Opsi A | Opsi B | Opsi C | Opsi D | Kunci(A/B/C/D)</code>
-                        </p>
-                        <textarea
-                          rows={4}
-                          value={bulkText}
-                          onChange={(e) => setBulkText(e.target.value)}
-                          placeholder={`What do you say when you meet someone in the morning? | Good night | Good morning | Good bye | See you | B\nHow do you ask someone's name politely? | Who are you? | Give me name | May I know your name? | Tell name | C`}
-                          className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleBulkImportQuestions}
-                          disabled={savingQuestion}
-                          className="w-full py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold"
-                        >
-                          Impor Semua Soal di Atas
-                        </button>
-                      </div>
-                    )}
-
-                    {/* Daftar Soal Tersimpan */}
-                    <div className="space-y-2">
-                      {questions.map((q, i) => (
-                        <div
-                          key={q.id}
-                          className={`p-3 rounded-xl border flex items-start justify-between gap-2 text-xs ${
-                            editingQuestionId === q.id
-                              ? 'bg-sky-50 border-sky-400'
-                              : 'bg-white border-slate-200'
-                          }`}
-                        >
-                          <div>
-                            <p className="font-bold text-slate-800">
-                              {i + 1}. {q.question_text}
-                            </p>
-                            <p className="text-slate-500 mt-1">
-                              A. {q.option_a} | B. {q.option_b} | C. {q.option_c} | D. {q.option_d}{' '}
-                              <span className="font-bold text-emerald-700">
-                                (Kunci: {q.correct_option})
-                              </span>
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => startEditQuestion(q)}
-                              className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"
-                              title="Edit Soal"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteQuestion(q.id)}
-                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
-                              title="Hapus Soal"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      </main>
-    </div>
-  )
-}
+                                <Globe className="
