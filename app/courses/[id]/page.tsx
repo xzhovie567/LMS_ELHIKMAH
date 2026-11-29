@@ -21,6 +21,9 @@ import {
   Sparkles,
   Presentation,
   Clock,
+  ClipboardList,
+  Send,
+  Link2,
 } from 'lucide-react'
 
 interface Lesson {
@@ -50,6 +53,26 @@ interface Question {
   option_d: string
   correct_option: 'A' | 'B' | 'C' | 'D'
   order_index: number
+}
+
+interface LessonAssignment {
+  id: string
+  lesson_id: string
+  title: string
+  instructions: string
+  attachment_url: string | null
+}
+
+interface LessonSubmission {
+  id: string
+  lesson_id: string
+  user_id: string
+  answer_text: string | null
+  submission_url: string | null
+  score: number | null
+  teacher_feedback: string | null
+  submitted_at: string
+  graded_at: string | null
 }
 
 const PASSING_SCORE = 70
@@ -151,6 +174,14 @@ export default function CoursePlayerPage() {
   } | null>(null)
   const [submittingQuiz, setSubmittingQuiz] = useState(false)
   const [loadingQuestions, setLoadingQuestions] = useState(false)
+
+  // Lembar Tugas Praktik Siswa
+  const [assignment, setAssignment] = useState<LessonAssignment | null>(null)
+  const [submission, setSubmission] = useState<LessonSubmission | null>(null)
+  const [taskAnswerText, setTaskAnswerText] = useState('')
+  const [taskSubmissionUrl, setTaskSubmissionUrl] = useState('')
+  const [submittingTask, setSubmittingTask] = useState(false)
+
   const [userId, setUserId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [savingProgress, setSavingProgress] = useState(false)
@@ -209,17 +240,47 @@ export default function CoursePlayerPage() {
     setLoading(false)
   }, [courseId, router, supabase])
 
-  const loadLessonQuestions = useCallback(
-    async (lessonId: string) => {
+  const loadLessonInteractiveData = useCallback(
+    async (lessonId: string, uid: string) => {
       setLoadingQuestions(true)
       setAnswers({})
       setQuizResult(null)
-      const { data } = await supabase
-        .from('lesson_questions')
-        .select('*')
-        .eq('lesson_id', lessonId)
-        .order('order_index', { ascending: true })
-      setQuestions((data as Question[]) || [])
+      setAssignment(null)
+      setSubmission(null)
+      setTaskAnswerText('')
+      setTaskSubmissionUrl('')
+
+      const [{ data: qData }, { data: taskData }, { data: subData }] = await Promise.all([
+        supabase
+          .from('lesson_questions')
+          .select('*')
+          .eq('lesson_id', lessonId)
+          .order('order_index', { ascending: true }),
+        supabase
+          .from('lesson_assignments')
+          .select('*')
+          .eq('lesson_id', lessonId)
+          .maybeSingle(),
+        supabase
+          .from('lesson_submissions')
+          .select('*')
+          .eq('lesson_id', lessonId)
+          .eq('user_id', uid)
+          .maybeSingle(),
+      ])
+
+      setQuestions((qData as Question[]) || [])
+
+      if (taskData) {
+        setAssignment(taskData as LessonAssignment)
+      }
+      if (subData) {
+        const sub = subData as LessonSubmission
+        setSubmission(sub)
+        setTaskAnswerText(sub.answer_text || '')
+        setTaskSubmissionUrl(sub.submission_url || '')
+      }
+
       setLoadingQuestions(false)
     },
     [supabase]
@@ -230,10 +291,10 @@ export default function CoursePlayerPage() {
   }, [loadCourseData])
 
   useEffect(() => {
-    if (activeLesson?.id) {
-      loadLessonQuestions(activeLesson.id)
+    if (activeLesson?.id && userId) {
+      loadLessonInteractiveData(activeLesson.id, userId)
     }
-  }, [activeLesson?.id, loadLessonQuestions])
+  }, [activeLesson?.id, userId, loadLessonInteractiveData])
 
   const markLessonCompleted = async (lessonId: string) => {
     if (!userId) return
@@ -278,6 +339,44 @@ export default function CoursePlayerPage() {
       })
     }
     setSavingProgress(false)
+  }
+
+  const handleSubmitAssignment = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!userId || !activeLesson) return
+
+    if (!taskAnswerText.trim() && !taskSubmissionUrl.trim()) {
+      alert('Silakan tulis jawaban tugas dan/atau tempelkan link hasil karya Anda terlebih dahulu.')
+      return
+    }
+
+    setSubmittingTask(true)
+    const { data, error } = await supabase
+      .from('lesson_submissions')
+      .upsert(
+        {
+          lesson_id: activeLesson.id,
+          user_id: userId,
+          answer_text: taskAnswerText.trim() || null,
+          submission_url: taskSubmissionUrl.trim() || null,
+          submitted_at: new Date().toISOString(),
+        },
+        { onConflict: 'lesson_id,user_id' }
+      )
+      .select()
+      .single()
+
+    if (!error && data) {
+      setSubmission(data as LessonSubmission)
+      // Jika bab ini tidak punya kuis pilihan ganda, pengumpulan tugas otomatis menuntaskan bab
+      if (questions.length === 0) {
+        await markLessonCompleted(activeLesson.id)
+      }
+      alert('Lembar tugas berhasil dikirim ke guru!')
+    } else if (error) {
+      alert('Gagal mengirim tugas: ' + error.message)
+    }
+    setSubmittingTask(false)
   }
 
   const handleSubmitQuiz = async () => {
@@ -526,6 +625,107 @@ export default function CoursePlayerPage() {
                     'Pelajari Slide, Video, dan MPI Interaktif di atas dengan saksama sebelum mengerjakan evaluasi pemahaman.'}
                 </div>
               </div>
+
+              {/* LEMBAR TUGAS PRAKTIK SISWA (JIKA GURU MEMBUAT TUGAS DI BAB INI) */}
+              {!loadingQuestions && assignment && (
+                <div className="bg-white rounded-2xl border-2 border-indigo-200 p-5 sm:p-6 shadow-sm space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-indigo-100">
+                    <div className="flex items-start gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
+                        <ClipboardList className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                          Lembar Tugas Siswa • Bab {activeLesson.order_index}
+                        </span>
+                        <h3 className="text-lg font-bold text-slate-900">{assignment.title}</h3>
+                      </div>
+                    </div>
+
+                    {submission && (
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 ${
+                          submission.score !== null && submission.score !== undefined
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                            : 'bg-indigo-50 text-indigo-800 border border-indigo-200'
+                        }`}
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        {submission.score !== null && submission.score !== undefined
+                          ? `Dinilai Guru: ${submission.score} / 100`
+                          : 'Terkirim • Menunggu Koreksi Guru'}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                    {assignment.instructions}
+                  </div>
+
+                  {assignment.attachment_url && (
+                    <a
+                      href={assignment.attachment_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3.5 py-2 rounded-xl border border-indigo-200 transition"
+                    >
+                      Buka Lampiran / Template Tugas dari Guru
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+
+                  {submission?.teacher_feedback && (
+                    <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs sm:text-sm text-emerald-950">
+                      <span className="font-bold block text-emerald-800 mb-0.5">
+                        Catatan / Umpan Balik Instruktur:
+                      </span>
+                      {submission.teacher_feedback}
+                    </div>
+                  )}
+
+                  <form onSubmit={handleSubmitAssignment} className="space-y-3 pt-1">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Jawaban Tertulis / Laporan Praktik (Opsional jika melampirkan link)
+                      </label>
+                      <textarea
+                        rows={4}
+                        value={taskAnswerText}
+                        onChange={(e) => setTaskAnswerText(e.target.value)}
+                        placeholder="Ketik jawaban tugas, dialog, atau ringkasan praktik Anda di sini..."
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+                        <Link2 className="w-3.5 h-3.5 text-indigo-600" />
+                        Link Hasil Karya / Dokumen / Video Praktik (Google Docs, Drive, Canva, YouTube)
+                      </label>
+                      <input
+                        type="url"
+                        value={taskSubmissionUrl}
+                        onChange={(e) => setTaskSubmissionUrl(e.target.value)}
+                        placeholder="https://docs.google.com/... atau https://drive.google.com/..."
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:outline-none"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={submittingTask}
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-sm transition"
+                    >
+                      <Send className="w-4 h-4" />
+                      {submittingTask
+                        ? 'Mengirim Tugas...'
+                        : submission
+                        ? 'Perbarui Kiriman Tugas'
+                        : 'Kumpulkan Tugas Sekarang'}
+                    </button>
+                  </form>
+                </div>
+              )}
 
               {/* EVALUASI / KUIS PEMAHAMAN BAB */}
               {loadingQuestions ? (
