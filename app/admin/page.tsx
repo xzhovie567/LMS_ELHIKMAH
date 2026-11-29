@@ -17,6 +17,7 @@ import {
   HelpCircle,
   X,
   Pencil,
+  ExternalLink,
 } from 'lucide-react'
 
 interface Course {
@@ -33,6 +34,7 @@ interface Lesson {
   course_id: string
   title: string
   youtube_url: string | null
+  mpi_url: string | null
   content: string | null
   order_index: number
 }
@@ -63,10 +65,20 @@ function splitLessonFields(lesson: Lesson) {
   const isPrimaryYt = primary.includes('youtube.com') || primary.includes('youtu.be')
 
   if (isPrimaryYt) {
-    return { mpi: '', yt: primary, text: rawContent }
+    return {
+      slide: '',
+      yt: primary,
+      mpi: lesson.mpi_url?.trim() || '',
+      text: rawContent,
+    }
   }
 
-  return { mpi: primary, yt: extractedYt, text: rawContent }
+  return {
+    slide: primary,
+    yt: extractedYt,
+    mpi: lesson.mpi_url?.trim() || '',
+    text: rawContent,
+  }
 }
 
 export default function AdminTeacherPage() {
@@ -88,11 +100,12 @@ export default function AdminTeacherPage() {
   const [description, setDescription] = useState('')
   const [creatingCourse, setCreatingCourse] = useState(false)
 
-  // Form Tambah / Edit Materi
+  // Form Tambah / Edit Materi (3 Sumber)
   const [editingLessonId, setEditingLessonId] = useState<string | null>(null)
   const [lessonTitle, setLessonTitle] = useState('')
-  const [mpiUrl, setMpiUrl] = useState('')
+  const [slideUrl, setSlideUrl] = useState('')
   const [youtubeUrl, setYoutubeUrl] = useState('')
+  const [mpiUrl, setMpiUrl] = useState('')
   const [lessonContent, setLessonContent] = useState('')
   const [orderIndex, setOrderIndex] = useState(1)
   const [savingLesson, setSavingLesson] = useState(false)
@@ -158,7 +171,6 @@ export default function AdminTeacherPage() {
         .select('*')
         .eq('course_id', cId)
         .order('order_index', { ascending: true })
-
       setLessons(data || [])
       if (!editingLessonId) {
         setOrderIndex((data?.length || 0) + 1)
@@ -175,7 +187,6 @@ export default function AdminTeacherPage() {
       .select('*')
       .eq('lesson_id', lesson.id)
       .order('order_index', { ascending: true })
-
     setQuestions((data as Question[]) || [])
   }
 
@@ -192,8 +203,9 @@ export default function AdminTeacherPage() {
   const resetLessonForm = (nextOrder?: number) => {
     setEditingLessonId(null)
     setLessonTitle('')
-    setMpiUrl('')
+    setSlideUrl('')
     setYoutubeUrl('')
+    setMpiUrl('')
     setLessonContent('')
     setOrderIndex(nextOrder ?? lessons.length + 1)
   }
@@ -203,8 +215,9 @@ export default function AdminTeacherPage() {
     setEditingLessonId(lesson.id)
     setOrderIndex(lesson.order_index)
     setLessonTitle(lesson.title)
-    setMpiUrl(parsed.mpi)
+    setSlideUrl(parsed.slide)
     setYoutubeUrl(parsed.yt)
+    setMpiUrl(parsed.mpi)
     setLessonContent(parsed.text)
   }
 
@@ -256,7 +269,6 @@ export default function AdminTeacherPage() {
     } else if (error) {
       alert('Gagal membuat kelas: ' + error.message)
     }
-
     setCreatingCourse(false)
   }
 
@@ -265,9 +277,11 @@ export default function AdminTeacherPage() {
     if (!selectedCourseId || !lessonTitle.trim()) return
     setSavingLesson(true)
 
-    const primaryUrl = mpiUrl.trim() || youtubeUrl.trim() || null
-    const extraYoutube = mpiUrl.trim() && youtubeUrl.trim() ? `[YT:${youtubeUrl.trim()}]\n` : ''
+    const primaryUrl = slideUrl.trim() || youtubeUrl.trim() || null
+    const extraYoutube =
+      slideUrl.trim() && youtubeUrl.trim() ? `[YT:${youtubeUrl.trim()}]\n` : ''
     const finalContent = (extraYoutube + lessonContent.trim()).trim() || null
+    const finalMpiUrl = mpiUrl.trim() || null
 
     if (editingLessonId) {
       const { error } = await supabase
@@ -275,6 +289,7 @@ export default function AdminTeacherPage() {
         .update({
           title: lessonTitle.trim(),
           youtube_url: primaryUrl,
+          mpi_url: finalMpiUrl,
           content: finalContent,
           order_index: Number(orderIndex) || 1,
         })
@@ -291,6 +306,7 @@ export default function AdminTeacherPage() {
         course_id: selectedCourseId,
         title: lessonTitle.trim(),
         youtube_url: primaryUrl,
+        mpi_url: finalMpiUrl,
         content: finalContent,
         order_index: Number(orderIndex) || 1,
       })
@@ -302,13 +318,13 @@ export default function AdminTeacherPage() {
         alert('Gagal menambah materi: ' + error.message)
       }
     }
-
     setSavingLesson(false)
   }
 
   const handleSaveSingleQuestion = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!quizLesson || !qText.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return
+    if (!quizLesson || !qText.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim())
+      return
     setSavingQuestion(true)
 
     if (editingQuestionId) {
@@ -347,7 +363,6 @@ export default function AdminTeacherPage() {
         alert('Gagal menyimpan soal: ' + error.message)
       }
     }
-
     setSavingQuestion(false)
   }
 
@@ -380,7 +395,9 @@ export default function AdminTeacherPage() {
       .filter(Boolean)
 
     if (payloads.length === 0) {
-      alert('Format belum sesuai. Gunakan pemisah tanda garis tegak (|):\nPertanyaan | Opsi A | Opsi B | Opsi C | Opsi D | Kunci')
+      alert(
+        'Format belum sesuai. Gunakan pemisah tanda garis tegak (|):\nPertanyaan | Opsi A | Opsi B | Opsi C | Opsi D | Kunci'
+      )
       setSavingQuestion(false)
       return
     }
@@ -412,10 +429,8 @@ export default function AdminTeacherPage() {
   const handleExportExcel = async () => {
     if (!selectedCourseId) return
     setExporting(true)
-
     try {
       const currentCourse = courses.find((c) => c.id === selectedCourseId)
-
       const { data: enrollments } = await supabase
         .from('enrollments')
         .select('user_id, enrolled_at, profiles(full_name)')
@@ -453,7 +468,9 @@ export default function AdminTeacherPage() {
         const studentScores = (allScores || []).filter((s) => s.user_id === enr.user_id)
         const avgScore =
           studentScores.length > 0
-            ? Math.round(studentScores.reduce((acc, cur) => acc + cur.score, 0) / studentScores.length)
+            ? Math.round(
+                studentScores.reduce((acc, cur) => acc + cur.score, 0) / studentScores.length
+              )
             : 0
         const total = lessonIds.length
         const pct = total > 0 ? Math.round((doneCount / total) * 100) : 0
@@ -472,13 +489,10 @@ export default function AdminTeacherPage() {
       })
 
       const worksheet = XLSX.utils.json_to_sheet(
-        rows.length > 0
-          ? rows
-          : [{ Info: 'Belum ada siswa yang bergabung di kelas ini.' }]
+        rows.length > 0 ? rows : [{ Info: 'Belum ada siswa yang bergabung di kelas ini.' }]
       )
       const workbook = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Progres & Nilai')
-
       const safeTitle = (currentCourse?.title || 'Kelas').replace(/[^a-zA-Z0-9]/g, '_')
       XLSX.writeFile(workbook, `Rekap_${safeTitle}.xlsx`)
     } finally {
@@ -508,7 +522,9 @@ export default function AdminTeacherPage() {
             </Link>
             <div>
               <h1 className="font-bold text-slate-900">Panel Guru & Manajemen Kelas</h1>
-              <p className="text-xs text-slate-500">Kelola MPI interaktif, soal pemahaman, & rekap Excel</p>
+              <p className="text-xs text-slate-500">
+                Kelola Google Slides, Video, Kartu Peluncur MPI, & Rekap Excel
+              </p>
             </div>
           </div>
 
@@ -619,7 +635,7 @@ export default function AdminTeacherPage() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
               <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
                 <BookOpen className="w-5 h-5 text-emerald-600" />
-                Kelola Materi MPI, Video & Soal
+                Kelola 3 Sumber Materi & Soal
               </h2>
 
               <select
@@ -700,20 +716,20 @@ export default function AdminTeacherPage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-emerald-700 mb-1">
-                      1. Sumber Utama: Link MPI Interaktif (Google Sites, Canva, Genially, Wordwall)
+                      1. Sumber Pertama: Link Google Slides / Presentasi (Tampil di Layar)
                     </label>
                     <input
                       type="url"
-                      value={mpiUrl}
-                      onChange={(e) => setMpiUrl(e.target.value)}
-                      placeholder="https://sites.google.com/... atau link Canva / Genially"
+                      value={slideUrl}
+                      onChange={(e) => setSlideUrl(e.target.value)}
+                      placeholder="https://docs.google.com/presentation/d/.../pub atau link Canva"
                       className="w-full px-3.5 py-2 rounded-xl border border-emerald-300 text-sm bg-white"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      2. Sumber Kedua: Link Video YouTube Pendukung (Opsional)
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      2. Sumber Kedua: Link Video YouTube Penjelasan (Opsional)
                     </label>
                     <input
                       type="url"
@@ -721,6 +737,19 @@ export default function AdminTeacherPage() {
                       onChange={(e) => setYoutubeUrl(e.target.value)}
                       placeholder="https://www.youtube.com/watch?v=..."
                       className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-amber-800 mb-1">
+                      3. Sumber Ketiga: Kartu Peluncur MPI Interaktif (Google Sites, Genially, Wordwall)
+                    </label>
+                    <input
+                      type="url"
+                      value={mpiUrl}
+                      onChange={(e) => setMpiUrl(e.target.value)}
+                      placeholder="https://sites.google.com/view/... (Dibuka Layar Penuh)"
+                      className="w-full px-3.5 py-2 rounded-xl border border-amber-300 text-sm bg-white"
                     />
                   </div>
 
@@ -759,6 +788,7 @@ export default function AdminTeacherPage() {
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                     Daftar Bab Tersimpan ({lessons.length})
                   </h3>
+
                   {lessons.length === 0 ? (
                     <p className="text-sm text-slate-500 py-4 text-center">
                       Belum ada materi di kelas ini.
@@ -773,13 +803,14 @@ export default function AdminTeacherPage() {
                             : 'border-slate-200 bg-white'
                         }`}
                       >
-                        <div className="min-w-0">
+                        <div className="min-w-0 space-y-0.5">
                           <p className="font-semibold text-sm text-slate-900 truncate">
                             {l.order_index}. {l.title}
                           </p>
                           {l.youtube_url && (
-                            <p className="text-xs text-emerald-700 flex items-center gap-1 mt-0.5 truncate">
-                              {l.youtube_url.includes('youtube') || l.youtube_url.includes('youtu.be') ? (
+                            <p className="text-xs text-emerald-700 flex items-center gap-1 truncate">
+                              {l.youtube_url.includes('youtube') ||
+                              l.youtube_url.includes('youtu.be') ? (
                                 <Video className="w-3.5 h-3.5 text-red-600 shrink-0" />
                               ) : (
                                 <Globe className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -787,17 +818,25 @@ export default function AdminTeacherPage() {
                               {l.youtube_url}
                             </p>
                           )}
+                          {l.mpi_url && (
+                            <p className="text-xs text-amber-700 flex items-center gap-1 truncate">
+                              <ExternalLink className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              MPI: {l.mpi_url}
+                            </p>
+                          )}
                         </div>
+
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => startEditLesson(l)}
                             className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition"
-                            title="Edit Judul / Link MPI / Video Bab"
+                            title="Edit Judul / Slide / Video / MPI Bab"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                             Edit
                           </button>
+
                           <button
                             type="button"
                             onClick={() => loadQuestionsForLesson(l)}
@@ -806,6 +845,7 @@ export default function AdminTeacherPage() {
                             <HelpCircle className="w-3.5 h-3.5" />
                             Soal Kuis
                           </button>
+
                           <button
                             type="button"
                             onClick={() => handleDeleteLesson(l.id)}
@@ -855,7 +895,9 @@ export default function AdminTeacherPage() {
                     >
                       <div className="flex items-center justify-between">
                         <p className="text-xs font-bold text-slate-700">
-                          {editingQuestionId ? '✏️ Edit Soal Terpilih' : '+ Tambah Soal Satuan'}
+                          {editingQuestionId
+                            ? '✏️ Edit Soal Terpilih'
+                            : '+ Tambah Soal Satuan'}
                         </p>
                         {editingQuestionId && (
                           <button
@@ -867,6 +909,7 @@ export default function AdminTeacherPage() {
                           </button>
                         )}
                       </div>
+
                       <input
                         type="text"
                         required
@@ -981,37 +1024,10 @@ export default function AdminTeacherPage() {
                             </p>
                             <p className="text-slate-500 mt-1">
                               A. {q.option_a} | B. {q.option_b} | C. {q.option_c} | D. {q.option_d}{' '}
-                              <span className="font-bold text-emerald-700">(Kunci: {q.correct_option})</span>
+                              <span className="font-bold text-emerald-700">
+                                (Kunci: {q.correct_option})
+                              </span>
                             </p>
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
-                              type="button"
-                              onClick={() => startEditQuestion(q)}
-                              className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"
-                              title="Edit Soal"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteQuestion(q.id)}
-                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
-                              title="Hapus Soal"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-        </div>
-      </main>
-    </div>
-  )
-}
