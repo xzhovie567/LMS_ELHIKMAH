@@ -20,6 +20,7 @@ import {
   RotateCcw,
   Sparkles,
   Presentation,
+  Clock,
 } from 'lucide-react'
 
 interface Lesson {
@@ -36,6 +37,7 @@ interface Course {
   title: string
   subject: string
   class_group: string | null
+  certificate_enabled?: boolean
 }
 
 interface Question {
@@ -70,14 +72,12 @@ function getYoutubeEmbedUrl(url: string | null): string | null {
 function getSlideEmbedUrl(url: string | null): string | null {
   if (!url) return null
   const trimmed = url.trim()
-  // 1. Otomatis ubah link Google Slides /edit atau /pub menjadi mode /embed
   if (trimmed.includes('docs.google.com/presentation')) {
     const baseMatch = trimmed.match(/(https:\/\/docs\.google\.com\/presentation\/d\/[a-zA-Z0-9_-]+)/)
     if (baseMatch && baseMatch[1]) {
       return `${baseMatch[1]}/embed?start=false&loop=false&delayms=3000`
     }
   }
-  // 2. Otomatis ubah link PDF Google Drive (/view) menjadi /preview agar tampil langsung
   if (trimmed.includes('drive.google.com/file/d/')) {
     const driveMatch = trimmed.match(/(https:\/\/drive\.google\.com\/file\/d\/[a-zA-Z0-9_-]+)/)
     if (driveMatch && driveMatch[1]) {
@@ -170,7 +170,7 @@ export default function CoursePlayerPage() {
 
     const { data: courseData } = await supabase
       .from('courses')
-      .select('id, title, subject, class_group')
+      .select('id, title, subject, class_group, certificate_enabled')
       .eq('id', courseId)
       .single()
 
@@ -341,6 +341,7 @@ export default function CoursePlayerPage() {
   const savedScore = activeLesson ? scoresMap[activeLesson.id] : undefined
   const isCourseCompleted =
     lessons.length > 0 && lessons.every((l) => completedIds.has(l.id))
+  const isCertificateEnabled = Boolean(course?.certificate_enabled)
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -655,8 +656,8 @@ export default function CoursePlayerPage() {
                 )
               )}
 
-              {/* KARTU SERTIFIKAT OTOMATIS SAAT 100% BAB SELESAI */}
-              {isCourseCompleted && (
+              {/* KARTU SERTIFIKAT (HANYA MUNCUL JIKA SAKELAR GURU = ON) */}
+              {isCourseCompleted && isCertificateEnabled && (
                 <div className="p-6 rounded-2xl bg-gradient-to-r from-emerald-800 to-teal-700 text-white shadow-lg flex flex-col sm:flex-row items-center justify-between gap-4">
                   <div>
                     <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
@@ -675,6 +676,21 @@ export default function CoursePlayerPage() {
                   >
                     Lihat &amp; Unduh Sertifikat
                   </Link>
+                </div>
+              )}
+
+              {/* INFO JIKA SEMUA BAB SAAT INI SELESAI TAPI SERTIFIKAT MASIH OFF */}
+              {isCourseCompleted && !isCertificateEnabled && (
+                <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 flex items-start gap-3">
+                  <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <h4 className="font-bold text-sm">
+                      Seluruh Bab Tersedia Saat Ini Sudah Tuntas!
+                    </h4>
+                    <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                      Instruktur sedang melengkapi modul dan kompetensi lanjutan untuk program ini. Tombol sertifikat akan muncul otomatis setelah seluruh kurikulum diterbitkan.
+                    </p>
+                  </div>
                 </div>
               )}
             </>
