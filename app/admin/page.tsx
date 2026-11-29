@@ -18,6 +18,8 @@ import {
   X,
   Pencil,
   ExternalLink,
+  Award,
+  Lock,
 } from 'lucide-react'
 
 interface Course {
@@ -27,6 +29,7 @@ interface Course {
   class_group: string | null
   invite_code: string | null
   description: string | null
+  certificate_enabled?: boolean
 }
 
 interface Lesson {
@@ -91,6 +94,7 @@ export default function AdminTeacherPage() {
   const [lessons, setLessons] = useState<Lesson[]>([])
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
+  const [togglingCert, setTogglingCert] = useState(false)
 
   // Form Buat Kelas Baru
   const [title, setTitle] = useState('')
@@ -241,6 +245,24 @@ export default function AdminTeacherPage() {
     setCorrectOpt(q.correct_option)
   }
 
+  const handleToggleCertificate = async (course: Course) => {
+    setTogglingCert(true)
+    const nextStatus = !course.certificate_enabled
+    const { error } = await supabase
+      .from('courses')
+      .update({ certificate_enabled: nextStatus })
+      .eq('id', course.id)
+
+    if (!error) {
+      setCourses((prev) =>
+        prev.map((c) => (c.id === course.id ? { ...c, certificate_enabled: nextStatus } : c))
+      )
+    } else {
+      alert('Gagal mengubah status sertifikat: ' + error.message)
+    }
+    setTogglingCert(false)
+  }
+
   const handleCreateCourse = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!userId || !title.trim() || !inviteCode.trim()) return
@@ -256,6 +278,7 @@ export default function AdminTeacherPage() {
         invite_code: inviteCode.trim().toUpperCase(),
         description: description.trim(),
         is_published: true,
+        certificate_enabled: false,
       })
       .select()
       .single()
@@ -509,6 +532,9 @@ export default function AdminTeacherPage() {
     )
   }
 
+  const activeCourse = courses.find((c) => c.id === selectedCourseId)
+  const isCertOn = Boolean(activeCourse?.certificate_enabled)
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
@@ -523,7 +549,7 @@ export default function AdminTeacherPage() {
             <div>
               <h1 className="font-bold text-slate-900">Panel Guru & Manajemen Kelas</h1>
               <p className="text-xs text-slate-500">
-                Kelola Google Slides, Video, Kartu Peluncur MPI, & Rekap Excel
+                Kelola Google Slides/PDF, Video, Kartu Peluncur MPI, & Rekap Excel
               </p>
             </div>
           </div>
@@ -632,7 +658,7 @@ export default function AdminTeacherPage() {
 
         <div className="lg:col-span-7 space-y-6">
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 pb-4 border-b border-slate-100">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-4 border-b border-slate-100">
               <h2 className="font-bold text-slate-900 text-lg flex items-center gap-2">
                 <BookOpen className="w-5 h-5 text-emerald-600" />
                 Kelola 3 Sumber Materi & Soal
@@ -655,6 +681,55 @@ export default function AdminTeacherPage() {
                 ))}
               </select>
             </div>
+
+            {/* SAKELAR ON/OFF SERTIFIKAT KELULUSAN */}
+            {activeCourse && (
+              <div
+                className={`mb-5 p-3.5 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  isCertOn
+                    ? 'bg-emerald-50/70 border-emerald-200'
+                    : 'bg-amber-50/70 border-amber-200'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  {isCertOn ? (
+                    <Award className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                  ) : (
+                    <Lock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                  )}
+                  <div>
+                    <p className="text-xs font-bold text-slate-900">
+                      Status Penerbitan Sertifikat:{' '}
+                      <span className={isCertOn ? 'text-emerald-700' : 'text-amber-800'}>
+                        {isCertOn ? 'AKTIF (ON)' : 'DIKUNCI SEMENTARA (OFF)'}
+                      </span>
+                    </p>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      {isCertOn
+                        ? 'Siswa yang menuntaskan seluruh bab dapat langsung mencetak sertifikat QR.'
+                        : 'Sertifikat disembunyikan sementara Anda mencicil penyusunan bab & kompetensi.'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={togglingCert}
+                  onClick={() => handleToggleCertificate(activeCourse)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold shadow-sm transition shrink-0 ${
+                    isCertOn
+                      ? 'bg-slate-800 hover:bg-slate-900 text-white'
+                      : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                  }`}
+                >
+                  {togglingCert
+                    ? 'Menyimpan...'
+                    : isCertOn
+                    ? 'Matikan Sertifikat (OFF)'
+                    : 'Aktifkan Sertifikat (ON)'}
+                </button>
+              </div>
+            )}
 
             {courses.length === 0 ? (
               <p className="text-sm text-slate-500">
@@ -716,13 +791,13 @@ export default function AdminTeacherPage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-emerald-700 mb-1">
-                      1. Sumber Pertama: Link Google Slides / Presentasi (Tampil di Layar)
+                      1. Sumber Pertama: Link Google Slides / PDF / Presentasi (Tampil di Layar)
                     </label>
                     <input
                       type="url"
                       value={slideUrl}
                       onChange={(e) => setSlideUrl(e.target.value)}
-                      placeholder="https://docs.google.com/presentation/d/.../pub atau link Canva"
+                      placeholder="https://docs.google.com/presentation/d/... atau link PDF Google Drive"
                       className="w-full px-3.5 py-2 rounded-xl border border-emerald-300 text-sm bg-white"
                     />
                   </div>
@@ -1031,3 +1106,32 @@ export default function AdminTeacherPage() {
                           </div>
                           <div className="flex items-center gap-1 shrink-0">
                             <button
+                              type="button"
+                              onClick={() => startEditQuestion(q)}
+                              className="p-1.5 text-sky-600 hover:bg-sky-50 rounded-lg"
+                              title="Edit Soal"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteQuestion(q.id)}
+                              className="p-1.5 text-slate-400 hover:text-red-600 rounded-lg"
+                              title="Hapus Soal"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </main>
+    </div>
+  )
+}
