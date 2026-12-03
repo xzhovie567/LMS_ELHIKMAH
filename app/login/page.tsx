@@ -16,10 +16,35 @@ function LoginForm() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [resetLoading, setResetLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useState<string | null>(null)
 
   const supabase = createClient()
+
+  const handleForgotPassword = async () => {
+    setErrorMsg(null)
+    setSuccessMsg(null)
+
+    if (!email.trim()) {
+      setErrorMsg('Masukkan alamat email terdaftar terlebih dahulu pada kolom di atas, lalu klik "Lupa sandi?".')
+      return
+    }
+
+    setResetLoading(true)
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/reset-password`,
+      })
+      if (error) throw error
+      setSuccessMsg('Tautan atur ulang kata sandi telah dikirim ke email Anda. Silakan periksa Kotak Masuk atau folder Spam.')
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Gagal mengirim email reset kata sandi.'
+      setErrorMsg(message)
+    } finally {
+      setResetLoading(false)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -135,9 +160,21 @@ function LoginForm() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">
-                Kata Sandi
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-sm font-medium text-slate-700">
+                  Kata Sandi
+                </label>
+                {!isRegister && (
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={resetLoading}
+                    className="text-xs font-medium text-emerald-600 hover:underline disabled:opacity-60"
+                  >
+                    {resetLoading ? 'Mengirim...' : 'Lupa sandi?'}
+                  </button>
+                )}
+              </div>
               <input
                 type="password"
                 required
