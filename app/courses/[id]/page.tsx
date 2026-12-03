@@ -1,5 +1,6 @@
 'use client'
 export const dynamic = 'force-dynamic';
+
 import { useEffect, useState, useCallback } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -26,6 +27,7 @@ import {
   Link2,
   BookOpen,
   ArrowRight,
+  ShieldAlert,
 } from 'lucide-react'
 
 interface Lesson {
@@ -35,6 +37,7 @@ interface Lesson {
   mpi_url: string | null
   content: string | null
   order_index: number
+  min_score?: number | null
 }
 
 interface Course {
@@ -77,13 +80,12 @@ interface LessonSubmission {
   graded_at: string | null
 }
 
-const PASSING_SCORE = 70
+type AccessMode = 'auto' | 'locked' | 'unlocked'
 
 function getYoutubeEmbedUrl(url: string | null): string | null {
   if (!url) return null
   try {
-    const regExp =
-      /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+    const regExp = /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
     const match = url.match(regExp)
     if (match && match[1]) {
       return `https://www.youtube-nocookie.com/embed/${match[1]}?rel=0&modestbranding=1`
@@ -97,18 +99,21 @@ function getYoutubeEmbedUrl(url: string | null): string | null {
 function getSlideEmbedUrl(url: string | null): string | null {
   if (!url) return null
   const trimmed = url.trim()
+
   if (trimmed.includes('docs.google.com/presentation')) {
     const baseMatch = trimmed.match(/(https:\/\/docs\.google\.com\/presentation\/d\/[a-zA-Z0-9_-]+)/)
     if (baseMatch && baseMatch[1]) {
       return `${baseMatch[1]}/embed?start=false&loop=false&delayms=3000`
     }
   }
+
   if (trimmed.includes('drive.google.com/file/d/')) {
     const driveMatch = trimmed.match(/(https:\/\/drive\.google\.com\/file\/d\/[a-zA-Z0-9_-]+)/)
     if (driveMatch && driveMatch[1]) {
       return `${driveMatch[1]}/preview`
     }
   }
+
   return trimmed
 }
 
@@ -125,7 +130,6 @@ function parseLessonMedia(lesson: Lesson | null) {
 
   let rawContent = lesson.content || ''
   let secondaryYtUrl: string | null = null
-
   const ytTagMatch = rawContent.match(/^\[YT:(https?:\/\/[^\]]+)\]\s*/)
   if (ytTagMatch) {
     secondaryYtUrl = ytTagMatch[1]
@@ -166,6 +170,7 @@ export default function CoursePlayerPage() {
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null)
   const [completedIds, setCompletedIds] = useState<Set<string>>(new Set())
   const [scoresMap, setScoresMap] = useState<Record<string, number>>({})
+  const [accessOverrides, setAccessOverrides] = useState<Record<string, AccessMode>>({})
   const [questions, setQuestions] = useState<Question[]>([])
   const [answers, setAnswers] = useState<Record<string, 'A' | 'B' | 'C' | 'D'>>({})
   const [quizResult, setQuizResult] = useState<{
@@ -193,6 +198,28 @@ export default function CoursePlayerPage() {
   const [savingProgress, setSavingProgress] = useState(false)
   const [ifpMode, setIfpMode] = useState(false)
 
+  const checkLessonLocked = useCallback(
+    (
+      lesson: Lesson,
+      idx: number,
+      allLessons: Lesson[],
+      doneSet: Set<string>,
+      overrides: Record<string, AccessMode>
+    ) => {
+      const mode: AccessMode = overrides[lesson.id] || 'auto'
+      if (mode === 'locked') return { locked: true, reason: 'Dikunci oleh guru' }
+      if (mode === 'unlocked') return { locked: false, reason: '' }
+      if (idx > 0 && !doneSet.has(allLessons[idx - 1].id)) {
+        return {
+          locked: true,
+          reason: `Tuntaskan Bab ${allLessons[idx - 1].order_index} dulu`,
+        }
+      }
+      return { locked: false, reason: '' }
+    },
+    []
+  )
+
   const loadCourseData = useCallback(async () => {
     setLoading(true)
     const {
@@ -219,11 +246,6 @@ export default function CoursePlayerPage() {
       .eq('course_id', courseId)
       .order('order_index', { ascending: true })
 
-    if (lessonData && lessonData.length > 0) {
-      setLessons(lessonData)
-      setActiveLesson((prev) => prev || lessonData[0])
-    }
-
     const { data: progressData } = await supabase
       .from('lesson_progress')
       .select('lesson_id')
@@ -245,8 +267,38 @@ export default function CoursePlayerPage() {
     })
     setScoresMap(sMap)
 
+    let overrideMap: Record<string, AccessMode> = {}
+    if (lessonData && lessonData.length > 0) {
+      const lessonIds = lessonData.map((l) => l.id)
+      const { data: accessData } = await supabase
+        .from('student_lesson_access')
+        .select('lesson_id, access_status')
+        .eq('user_id', user.id)
+        .in('lesson_id', lessonIds)
+
+      ;(accessData || []).forEach((item: any) => {
+        if (
+          item.access_status === 'locked' ||
+          item.access_status === 'unlocked' ||
+          item.access_status === 'auto'
+        ) {
+          overrideMap[item.lesson_id] = item.access_status
+        }
+      })
+      setAccessOverrides(overrideMap)
+      setLessons(lessonData)
+
+      setActiveLesson((prev) => {
+        if (prev) return prev
+        const firstUnlocked = lessonData.find(
+          (l, idx) => !checkLessonLocked(l, idx, lessonData, doneSet, overrideMap).locked
+        )
+        return firstUnlocked || null
+      })
+    }
+
     setLoading(false)
-  }, [courseId, router, supabase])
+  }, [checkLessonLocked, courseId, router, supabase])
 
   const loadLessonInteractiveData = useCallback(
     async (lessonId: string, uid: string) => {
@@ -265,11 +317,7 @@ export default function CoursePlayerPage() {
           .select('*')
           .eq('lesson_id', lessonId)
           .order('order_index', { ascending: true }),
-        supabase
-          .from('lesson_assignments')
-          .select('*')
-          .eq('lesson_id', lessonId)
-          .maybeSingle(),
+        supabase.from('lesson_assignments').select('*').eq('lesson_id', lessonId).maybeSingle(),
         supabase
           .from('lesson_submissions')
           .select('*')
@@ -283,6 +331,7 @@ export default function CoursePlayerPage() {
       if (taskData) {
         setAssignment(taskData as LessonAssignment)
       }
+
       if (subData) {
         const sub = subData as LessonSubmission
         setSubmission(sub)
@@ -345,7 +394,6 @@ export default function CoursePlayerPage() {
   const handleSubmitAssignment = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!userId || !activeLesson) return
-
     if (!taskAnswerText.trim() && !taskSubmissionUrl.trim()) {
       alert('Silakan tulis jawaban tugas dan/atau tempelkan link hasil karya Anda terlebih dahulu.')
       return
@@ -400,8 +448,9 @@ export default function CoursePlayerPage() {
       }
     })
 
+    const lessonKkm = activeLesson.min_score ?? 75
     const score = Math.round((correctCount / questions.length) * 100)
-    const passed = score >= PASSING_SCORE
+    const passed = score >= lessonKkm
     const prevBest = scoresMap[activeLesson.id] ?? 0
     const bestScore = Math.max(prevBest, score)
 
@@ -436,6 +485,13 @@ export default function CoursePlayerPage() {
     )
   }
 
+  const activeLessonIdx = activeLesson ? lessons.findIndex((l) => l.id === activeLesson.id) : -1
+  const activeLockState =
+    activeLesson && activeLessonIdx >= 0
+      ? checkLessonLocked(activeLesson, activeLessonIdx, lessons, completedIds, accessOverrides)
+      : { locked: false, reason: '' }
+
+  const activeKkm = activeLesson?.min_score ?? 75
   const { slideEmbed, slideRawUrl, youtubeEmbed, mpiLauncherUrl, cleanContent } =
     parseLessonMedia(activeLesson)
   const isCurrentCompleted = activeLesson ? completedIds.has(activeLesson.id) : false
@@ -444,10 +500,10 @@ export default function CoursePlayerPage() {
     : false
   const hasTask = Boolean(assignment)
   const hasQuiz = questions.length > 0
-  const isQuizUnlocked = isMaterialUnlockedNext && (!hasTask || Boolean(submission) || isCurrentCompleted)
+  const isQuizUnlocked =
+    isMaterialUnlockedNext && (!hasTask || Boolean(submission) || isCurrentCompleted)
   const savedScore = activeLesson ? scoresMap[activeLesson.id] : undefined
-  const isCourseCompleted =
-    lessons.length > 0 && lessons.every((l) => completedIds.has(l.id))
+  const isCourseCompleted = lessons.length > 0 && lessons.every((l) => completedIds.has(l.id))
   const isCertificateEnabled = Boolean(course?.certificate_enabled)
 
   return (
@@ -493,9 +549,21 @@ export default function CoursePlayerPage() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 grid lg:grid-cols-12 gap-6">
         <div className={ifpMode ? 'lg:col-span-12 space-y-5' : 'lg:col-span-8 space-y-5'}>
-          {!activeLesson ? (
+          {lessons.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-slate-500">
               Belum ada materi yang diunggah oleh guru pada kelas ini.
+            </div>
+          ) : !activeLesson || activeLockState.locked ? (
+            <div className="bg-white rounded-2xl border border-amber-200 p-10 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto">
+                <ShieldAlert className="w-6 h-6" />
+              </div>
+              <h2 className="text-lg font-bold text-slate-900">Akses Bab Sedang Dikunci</h2>
+              <p className="text-sm text-slate-600 max-w-md mx-auto">
+                {activeLockState.reason ||
+                  'Seluruh bab pada kelas ini sedang dikunci sementara oleh instruktur.'}{' '}
+                Silakan pilih bab lain yang terbuka pada daftar materi di samping atau hubungi guru Anda.
+              </p>
             </div>
           ) : (
             <>
@@ -504,13 +572,12 @@ export default function CoursePlayerPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
-                      Bab {activeLesson.order_index}
+                      Bab {activeLesson.order_index} • KKM {activeKkm}
                     </span>
                     <h2 className="text-lg sm:text-xl font-bold text-slate-900">
                       {activeLesson.title}
                     </h2>
                   </div>
-
                   {isCurrentCompleted ? (
                     <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold shrink-0">
                       <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -688,7 +755,6 @@ export default function CoursePlayerPage() {
                           ? 'Setelah selesai mempelajari materi, lanjutkan ke Kuis Pemahaman.'
                           : 'Tandai selesai jika Anda telah menuntaskan materi bab ini.'}
                       </p>
-
                       <button
                         type="button"
                         disabled={savingProgress}
@@ -734,7 +800,6 @@ export default function CoursePlayerPage() {
                         <h3 className="text-lg font-bold text-slate-900">{assignment.title}</h3>
                       </div>
                     </div>
-
                     {submission && (
                       <span
                         className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 ${
@@ -789,7 +854,6 @@ export default function CoursePlayerPage() {
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:border-indigo-500 focus:outline-none"
                       />
                     </div>
-
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
                         <Link2 className="w-3.5 h-3.5 text-indigo-600" />
@@ -849,7 +913,7 @@ export default function CoursePlayerPage() {
                               Evaluasi Pemahaman Bab {activeLesson.order_index}
                             </span>
                             <h3 className="text-lg font-bold text-slate-900">
-                              Uji Pemahaman ({questions.length} Soal • KKM {PASSING_SCORE})
+                              Uji Pemahaman ({questions.length} Soal • KKM {activeKkm})
                             </h3>
                           </div>
                           {savedScore !== undefined && (
@@ -873,7 +937,7 @@ export default function CoursePlayerPage() {
                                 <p className="font-bold text-base">
                                   {quizResult.passed
                                     ? `Selamat! Anda Lulus dengan Nilai ${quizResult.score}`
-                                    : `Nilai Anda ${quizResult.score} (Belum Mencapai KKM ${PASSING_SCORE})`}
+                                    : `Nilai Anda ${quizResult.score} (Belum Mencapai KKM ${activeKkm})`}
                                 </p>
                                 <p className="text-xs sm:text-sm mt-0.5 opacity-90">
                                   Jawaban benar: {quizResult.correct} dari {quizResult.total} soal.{' '}
@@ -882,7 +946,6 @@ export default function CoursePlayerPage() {
                                     : 'Silakan pelajari ulang materi lalu kerjakan kembali kuis ini.'}
                                 </p>
                               </div>
-
                               {!quizResult.passed && (
                                 <button
                                   onClick={() => {
@@ -998,7 +1061,8 @@ export default function CoursePlayerPage() {
                       Seluruh Bab Tersedia Saat Ini Sudah Tuntas!
                     </h4>
                     <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
-                      Instruktur sedang melengkapi modul dan kompetensi lanjutan untuk program ini. Tombol sertifikat akan muncul otomatis setelah seluruh kurikulum diterbitkan.
+                      Instruktur sedang melengkapi modul dan kompetensi lanjutan untuk program ini.
+                      Tombol sertifikat akan muncul otomatis setelah seluruh kurikulum diterbitkan.
                     </p>
                   </div>
                 </div>
@@ -1018,7 +1082,14 @@ export default function CoursePlayerPage() {
                 {lessons.map((lesson, idx) => {
                   const isActive = activeLesson?.id === lesson.id
                   const isDone = completedIds.has(lesson.id)
-                  const isLocked = idx > 0 && !completedIds.has(lessons[idx - 1].id)
+                  const lockStatus = checkLessonLocked(
+                    lesson,
+                    idx,
+                    lessons,
+                    completedIds,
+                    accessOverrides
+                  )
+                  const isLocked = lockStatus.locked
                   const isYtOnly = Boolean(getYoutubeEmbedUrl(lesson.youtube_url))
                   const lessonScore = scoresMap[lesson.id]
 
@@ -1042,30 +1113,33 @@ export default function CoursePlayerPage() {
                       ) : (
                         <Circle className="w-5 h-5 text-slate-300 shrink-0 mt-0.5" />
                       )}
+
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold leading-snug">
                           {lesson.order_index}. {lesson.title}
                         </p>
                         <div className="flex items-center justify-between gap-2 mt-1 text-xs text-slate-500">
                           {isLocked ? (
-                            <span className="text-slate-400">
-                              Tuntaskan Bab {lessons[idx - 1].order_index} dulu
-                            </span>
+                            <span className="text-slate-400">{lockStatus.reason}</span>
                           ) : lesson.youtube_url && !isYtOnly ? (
                             <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                              <Presentation className="w-3.5 h-3.5" /> Slide/PDF {lesson.mpi_url ? '+ MPI' : ''}
+                              <Presentation className="w-3.5 h-3.5" />
+                              Slide/PDF {lesson.mpi_url ? '+ MPI' : ''}
                             </span>
                           ) : isYtOnly ? (
                             <span className="inline-flex items-center gap-1 text-red-600">
-                              <PlayCircle className="w-3.5 h-3.5" /> Video {lesson.mpi_url ? '+ MPI' : ''}
+                              <PlayCircle className="w-3.5 h-3.5" />
+                              Video {lesson.mpi_url ? '+ MPI' : ''}
                             </span>
                           ) : lesson.mpi_url ? (
                             <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
-                              <Globe className="w-3.5 h-3.5" /> MPI Interaktif
+                              <Globe className="w-3.5 h-3.5" />
+                              MPI Interaktif
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1">
-                              <FileText className="w-3.5 h-3.5" /> Bacaan
+                              <FileText className="w-3.5 h-3.5" />
+                              Bacaan
                             </span>
                           )}
 
