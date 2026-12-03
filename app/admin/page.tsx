@@ -1,5 +1,6 @@
 'use client'
 export const dynamic = 'force-dynamic';
+
 import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
@@ -20,9 +21,12 @@ import {
   ExternalLink,
   Award,
   Lock,
+  Unlock,
   ClipboardList,
   CheckCircle2,
   Layers,
+  ShieldCheck,
+  Sparkles,
 } from 'lucide-react'
 
 interface Course {
@@ -43,6 +47,7 @@ interface Lesson {
   mpi_url: string | null
   content: string | null
   order_index: number
+  min_score?: number | null
 }
 
 interface Question {
@@ -69,10 +74,16 @@ interface StudentSubmission {
   profiles?: { full_name: string | null } | { full_name: string | null }[]
 }
 
+interface EnrolledStudent {
+  user_id: string
+  full_name: string
+}
+
+type AccessMode = 'auto' | 'locked' | 'unlocked'
+
 function splitLessonFields(lesson: Lesson) {
   let rawContent = lesson.content || ''
   let extractedYt = ''
-
   const ytTagMatch = rawContent.match(/^\[YT:(https?:\/\/[^\]]+)\]\s*/)
   if (ytTagMatch) {
     extractedYt = ytTagMatch[1]
@@ -81,7 +92,6 @@ function splitLessonFields(lesson: Lesson) {
 
   const primary = lesson.youtube_url?.trim() || ''
   const isPrimaryYt = primary.includes('youtube.com') || primary.includes('youtu.be')
-
   if (isPrimaryYt) {
     return {
       slide: '',
@@ -111,9 +121,10 @@ export default function AdminTeacherPage() {
   const [exporting, setExporting] = useState(false)
   const [togglingCert, setTogglingCert] = useState(false)
 
-  // Tab Panel Guru agar ringkas & tidak menumpuk
-  const [adminTab, setAdminTab] = useState<'bab' | 'form_materi' | 'buat_kelas'>('bab')
+  // Tab Panel Guru
+  const [adminTab, setAdminTab] = useState<'bab' | 'form_materi' | 'akses_siswa' | 'buat_kelas'>('bab')
 
+  // State Buat Kelas
   const [title, setTitle] = useState('')
   const [subject, setSubject] = useState('Matematika')
   const [classGroup, setClassGroup] = useState('Kelas 8A')
@@ -121,6 +132,7 @@ export default function AdminTeacherPage() {
   const [description, setDescription] = useState('')
   const [creatingCourse, setCreatingCourse] = useState(false)
 
+  // State Form Bab
   const [editingLessonId, setEditingLessonId] = useState<string | null>(null)
   const [lessonTitle, setLessonTitle] = useState('')
   const [slideUrl, setSlideUrl] = useState('')
@@ -128,8 +140,10 @@ export default function AdminTeacherPage() {
   const [mpiUrl, setMpiUrl] = useState('')
   const [lessonContent, setLessonContent] = useState('')
   const [orderIndex, setOrderIndex] = useState(1)
+  const [minScore, setMinScore] = useState(75)
   const [savingLesson, setSavingLesson] = useState(false)
 
+  // State Kuis
   const [quizLesson, setQuizLesson] = useState<Lesson | null>(null)
   const [questions, setQuestions] = useState<Question[]>([])
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null)
@@ -142,6 +156,7 @@ export default function AdminTeacherPage() {
   const [bulkText, setBulkText] = useState('')
   const [savingQuestion, setSavingQuestion] = useState(false)
 
+  // State Tugas
   const [taskLesson, setTaskLesson] = useState<Lesson | null>(null)
   const [taskTitle, setTaskTitle] = useState('')
   const [taskInstructions, setTaskInstructions] = useState('')
@@ -149,10 +164,15 @@ export default function AdminTeacherPage() {
   const [hasExistingTask, setHasExistingTask] = useState(false)
   const [savingTask, setSavingTask] = useState(false)
   const [submissions, setSubmissions] = useState<StudentSubmission[]>([])
-  const [gradeDrafts, setGradeDrafts] = useState<
-    Record<string, { score: string; feedback: string }>
-  >({})
+  const [gradeDrafts, setGradeDrafts] = useState<Record<string, { score: string; feedback: string }>>({})
   const [savingGradeId, setSavingGradeId] = useState<string | null>(null)
+
+  // State Kontrol Akses Siswa per Bab
+  const [students, setStudents] = useState<EnrolledStudent[]>([])
+  const [selectedStudentId, setSelectedStudentId] = useState<string>('')
+  const [studentAccessMap, setStudentAccessMap] = useState<Record<string, AccessMode>>({})
+  const [loadingAccess, setLoadingAccess] = useState(false)
+  const [savingAccessLessonId, setSavingAccessLessonId] = useState<string | null>(null)
 
   const loadTeacherData = useCallback(async () => {
     setLoading(true)
@@ -204,12 +224,66 @@ export default function AdminTeacherPage() {
         .select('*')
         .eq('course_id', cId)
         .order('order_index', { ascending: true })
+
       setLessons(data || [])
       if (!editingLessonId) {
         setOrderIndex((data?.length || 0) + 1)
       }
     },
     [editingLessonId, supabase]
+  )
+
+  const loadCourseStudents = useCallback(
+    async (cId: string) => {
+      if (!cId) return
+      const { data } = await supabase
+        .from('enrollments')
+        .select('user_id, profiles(full_name)')
+        .eq('course_id', cId)
+
+      const list: EnrolledStudent[] = (data || []).map((row: any) => {
+        const prof = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles
+        return {
+          user_id: row.user_id,
+          full_name: prof?.full_name || 'Siswa Tanpa Nama',
+        }
+      })
+
+      setStudents(list)
+      if (list.length > 0) {
+        setSelectedStudentId((prev) => (list.some((s) => s.user_id === prev) ? prev : list[0].user_id))
+      } else {
+        setSelectedStudentId('')
+        setStudentAccessMap({})
+      }
+    },
+    [supabase]
+  )
+
+  const loadStudentAccessOverrides = useCallback(
+    async (studentId: string, courseLessons: Lesson[]) => {
+      if (!studentId || courseLessons.length === 0) {
+        setStudentAccessMap({})
+        return
+      }
+      setLoadingAccess(true)
+      const lessonIds = courseLessons.map((l) => l.id)
+      const { data } = await supabase
+        .from('student_lesson_access')
+        .select('lesson_id, access_status')
+        .eq('user_id', studentId)
+        .in('lesson_id', lessonIds)
+
+      const map: Record<string, AccessMode> = {}
+      ;(data || []).forEach((item: any) => {
+        if (item.access_status === 'locked' || item.access_status === 'unlocked' || item.access_status === 'auto') {
+          map[item.lesson_id] = item.access_status
+        }
+      })
+      setStudentAccessMap(map)
+      setLoadingAccess(false)
+    },
+    [supabase]
   )
 
   const loadQuestionsForLesson = async (lesson: Lesson) => {
@@ -221,6 +295,7 @@ export default function AdminTeacherPage() {
       .select('*')
       .eq('lesson_id', lesson.id)
       .order('order_index', { ascending: true })
+
     setQuestions((data as Question[]) || [])
   }
 
@@ -234,11 +309,7 @@ export default function AdminTeacherPage() {
     setSubmissions([])
 
     const [{ data: existingTask }, { data: subs }] = await Promise.all([
-      supabase
-        .from('lesson_assignments')
-        .select('*')
-        .eq('lesson_id', lesson.id)
-        .maybeSingle(),
+      supabase.from('lesson_assignments').select('*').eq('lesson_id', lesson.id).maybeSingle(),
       supabase
         .from('lesson_submissions')
         .select('*, profiles(full_name)')
@@ -257,6 +328,7 @@ export default function AdminTeacherPage() {
 
     const subList = (subs as StudentSubmission[]) || []
     setSubmissions(subList)
+
     const drafts: Record<string, { score: string; feedback: string }> = {}
     subList.forEach((s) => {
       drafts[s.id] = {
@@ -274,8 +346,15 @@ export default function AdminTeacherPage() {
   useEffect(() => {
     if (selectedCourseId) {
       loadLessons(selectedCourseId)
+      loadCourseStudents(selectedCourseId)
     }
-  }, [selectedCourseId, loadLessons])
+  }, [selectedCourseId, loadLessons, loadCourseStudents])
+
+  useEffect(() => {
+    if (selectedStudentId && lessons.length > 0) {
+      loadStudentAccessOverrides(selectedStudentId, lessons)
+    }
+  }, [selectedStudentId, lessons, loadStudentAccessOverrides])
 
   const resetLessonForm = (nextOrder?: number) => {
     setEditingLessonId(null)
@@ -285,12 +364,14 @@ export default function AdminTeacherPage() {
     setMpiUrl('')
     setLessonContent('')
     setOrderIndex(nextOrder ?? lessons.length + 1)
+    setMinScore(75)
   }
 
   const startEditLesson = (lesson: Lesson) => {
     const parsed = splitLessonFields(lesson)
     setEditingLessonId(lesson.id)
     setOrderIndex(lesson.order_index)
+    setMinScore(lesson.min_score ?? 75)
     setLessonTitle(lesson.title)
     setSlideUrl(parsed.slide)
     setYoutubeUrl(parsed.yt)
@@ -319,6 +400,27 @@ export default function AdminTeacherPage() {
     setOptC(q.option_c)
     setOptD(q.option_d)
     setCorrectOpt(q.correct_option)
+  }
+
+  const handleSetStudentAccess = async (lessonId: string, status: AccessMode) => {
+    if (!selectedStudentId) return
+    setSavingAccessLessonId(lessonId)
+    const { error } = await supabase.from('student_lesson_access').upsert(
+      {
+        user_id: selectedStudentId,
+        lesson_id: lessonId,
+        access_status: status,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,lesson_id' }
+    )
+
+    if (!error) {
+      setStudentAccessMap((prev) => ({ ...prev, [lessonId]: status }))
+    } else {
+      alert('Gagal menyimpan aturan akses: ' + error.message)
+    }
+    setSavingAccessLessonId(null)
   }
 
   const handleToggleCertificate = async (course: Course) => {
@@ -378,10 +480,10 @@ export default function AdminTeacherPage() {
     setSavingLesson(true)
 
     const primaryUrl = slideUrl.trim() || youtubeUrl.trim() || null
-    const extraYoutube =
-      slideUrl.trim() && youtubeUrl.trim() ? `[YT:${youtubeUrl.trim()}]\n` : ''
+    const extraYoutube = slideUrl.trim() && youtubeUrl.trim() ? `[YT:${youtubeUrl.trim()}]\n` : ''
     const finalContent = (extraYoutube + lessonContent.trim()).trim() || null
     const finalMpiUrl = mpiUrl.trim() || null
+    const validMinScore = Math.max(0, Math.min(100, Number(minScore) || 0))
 
     if (editingLessonId) {
       const { error } = await supabase
@@ -392,6 +494,7 @@ export default function AdminTeacherPage() {
           mpi_url: finalMpiUrl,
           content: finalContent,
           order_index: Number(orderIndex) || 1,
+          min_score: validMinScore,
         })
         .eq('id', editingLessonId)
 
@@ -410,6 +513,7 @@ export default function AdminTeacherPage() {
         mpi_url: finalMpiUrl,
         content: finalContent,
         order_index: Number(orderIndex) || 1,
+        min_score: validMinScore,
       })
 
       if (!error) {
@@ -420,6 +524,7 @@ export default function AdminTeacherPage() {
         alert('Gagal menambah materi: ' + error.message)
       }
     }
+
     setSavingLesson(false)
   }
 
@@ -485,8 +590,7 @@ export default function AdminTeacherPage() {
 
   const handleSaveSingleQuestion = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!quizLesson || !qText.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim())
-      return
+    if (!quizLesson || !qText.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return
     setSavingQuestion(true)
 
     if (editingQuestionId) {
@@ -636,12 +740,11 @@ export default function AdminTeacherPage() {
         const prof = Array.isArray(enr.profiles) ? enr.profiles[0] : enr.profiles
         const studentName = prof?.full_name || 'Siswa'
         const doneCount = (allProgress || []).filter((p) => p.user_id === enr.user_id).length
+
         const studentScores = (allScores || []).filter((s) => s.user_id === enr.user_id)
         const avgQuiz =
           studentScores.length > 0
-            ? Math.round(
-                studentScores.reduce((acc, cur) => acc + cur.score, 0) / studentScores.length
-              )
+            ? Math.round(studentScores.reduce((acc, cur) => acc + cur.score, 0) / studentScores.length)
             : 0
 
         const studentTasks = (allTaskGrades || []).filter(
@@ -649,10 +752,7 @@ export default function AdminTeacherPage() {
         )
         const avgTask =
           studentTasks.length > 0
-            ? Math.round(
-                studentTasks.reduce((acc, cur) => acc + Number(cur.score), 0) /
-                  studentTasks.length
-              )
+            ? Math.round(studentTasks.reduce((acc, cur) => acc + Number(cur.score), 0) / studentTasks.length)
             : 0
 
         const total = lessonIds.length
@@ -710,11 +810,10 @@ export default function AdminTeacherPage() {
             <div className="min-w-0">
               <h1 className="font-bold text-slate-900 truncate">Panel Guru &amp; Manajemen Kelas</h1>
               <p className="text-xs text-slate-500 truncate">
-                Tampilan ringkas berbasis tab: Bab, Materi, Kuis &amp; Tugas
+                Kelola Bab, KKM Kelulusan, Akses Siswa, Kuis &amp; Tugas
               </p>
             </div>
           </div>
-
           {selectedCourseId && (
             <button
               onClick={handleExportExcel}
@@ -729,7 +828,7 @@ export default function AdminTeacherPage() {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* BAR PEMILIH KELAS + TAB WORKSPACE GURU */}
+        {/* BAR PEMILIH KELAS + 4 TAB WORKSPACE GURU */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -754,61 +853,68 @@ export default function AdminTeacherPage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3 border-t border-slate-100">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => {
-                setAdminTab('bab')
-              }}
-              className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold border transition ${
+              onClick={() => setAdminTab('bab')}
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition ${
                 adminTab === 'bab'
                   ? 'bg-slate-900 text-white border-slate-900'
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
-              <Layers className="w-4 h-4" />
-              Daftar Bab, Kuis &amp; Tugas ({lessons.length})
+              <Layers className="w-4 h-4 shrink-0" />
+              Daftar Bab ({lessons.length})
             </button>
-
             <button
               type="button"
               onClick={() => {
                 if (!editingLessonId) resetLessonForm()
                 setAdminTab('form_materi')
               }}
-              className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold border transition ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition ${
                 adminTab === 'form_materi'
                   ? 'bg-emerald-600 text-white border-emerald-600'
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
-              <BookOpen className="w-4 h-4" />
-              {editingLessonId ? `Edit Bab ${orderIndex}` : '+ Tambah Materi Bab'}
+              <BookOpen className="w-4 h-4 shrink-0" />
+              {editingLessonId ? `Edit Bab ${orderIndex}` : '+ Tambah Bab'}
             </button>
-
+            <button
+              type="button"
+              onClick={() => setAdminTab('akses_siswa')}
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition ${
+                adminTab === 'akses_siswa'
+                  ? 'bg-amber-600 text-white border-amber-600'
+                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" />
+              Kunci &amp; Akses Siswa
+            </button>
             <button
               type="button"
               onClick={() => setAdminTab('buat_kelas')}
-              className={`flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs sm:text-sm font-bold border transition ${
+              className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition ${
                 adminTab === 'buat_kelas'
                   ? 'bg-sky-600 text-white border-sky-600'
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
               }`}
             >
-              <Plus className="w-4 h-4" />
-              Buat Kelas / Program Baru
+              <Plus className="w-4 h-4 shrink-0" />
+              Buat Kelas Baru
             </button>
           </div>
         </div>
 
-        {/* TAB 3: BUAT KELAS BARU */}
+        {/* TAB 4: BUAT KELAS BARU */}
         {adminTab === 'buat_kelas' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm max-w-2xl mx-auto">
             <h2 className="font-bold text-slate-900 text-lg mb-4 flex items-center gap-2">
               <Plus className="w-5 h-5 text-sky-600" />
               Buat Kelas / Program Baru
             </h2>
-
             <form onSubmit={handleCreateCourse} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -823,7 +929,6 @@ export default function AdminTeacherPage() {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -851,7 +956,6 @@ export default function AdminTeacherPage() {
                   />
                 </div>
               </div>
-
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   Kode Undangan Kelas (Untuk Siswa)
@@ -865,7 +969,6 @@ export default function AdminTeacherPage() {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono uppercase"
                 />
               </div>
-
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
                   Deskripsi Singkat
@@ -878,7 +981,6 @@ export default function AdminTeacherPage() {
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                 />
               </div>
-
               <button
                 type="submit"
                 disabled={creatingCourse}
@@ -890,7 +992,118 @@ export default function AdminTeacherPage() {
           </div>
         )}
 
-        {/* TAB 2: FORM TAMBAH / EDIT MATERI (3 SUMBER) */}
+        {/* TAB 3: KONTROL KUNCI & AKSES BAB PER SISWA */}
+        {adminTab === 'akses_siswa' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div>
+                <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-amber-600" />
+                  Kontrol Gembok &amp; Hak Akses Bab per Siswa
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Atur apakah siswa mengikuti syarat KKM otomatis, dikunci paksa, atau dibuka paksa per bab.
+                </p>
+              </div>
+              <div className="w-full sm:w-72">
+                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">
+                  Pilih Siswa di Kelas Ini ({students.length}):
+                </label>
+                <select
+                  value={selectedStudentId}
+                  onChange={(e) => setSelectedStudentId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-slate-50"
+                >
+                  {students.length === 0 && <option value="">Belum ada siswa bergabung</option>}
+                  {students.map((st) => (
+                    <option key={st.user_id} value={st.user_id}>
+                      {st.full_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {students.length === 0 ? (
+              <p className="text-sm text-slate-500 text-center py-8">
+                Belum ada siswa yang bergabung ke kelas ini menggunakan kode undangan.
+              </p>
+            ) : loadingAccess ? (
+              <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
+                Memuat pengaturan akses siswa...
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {lessons.map((l) => {
+                  const currentMode: AccessMode = studentAccessMap[l.id] || 'auto'
+                  const isBusy = savingAccessLessonId === l.id
+                  return (
+                    <div
+                      key={l.id}
+                      className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-slate-900 truncate">
+                          {l.order_index}. {l.title}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Syarat KKM Bab: <span className="font-bold text-slate-700">{l.min_score ?? 75}</span>
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleSetStudentAccess(l.id, 'auto')}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                            currentMode === 'auto'
+                              ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          <Sparkles className="w-3.5 h-3.5" />
+                          Otomatis (KKM)
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleSetStudentAccess(l.id, 'locked')}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                            currentMode === 'locked'
+                              ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                              : 'bg-white text-rose-700 border-rose-200 hover:bg-rose-50'
+                          }`}
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          Kunci Paksa
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleSetStudentAccess(l.id, 'unlocked')}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                            currentMode === 'unlocked'
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                              : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
+                          }`}
+                        >
+                          <Unlock className="w-3.5 h-3.5" />
+                          Buka Paksa
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: FORM TAMBAH / EDIT MATERI + KKM */}
         {adminTab === 'form_materi' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
             {courses.length === 0 ? (
@@ -901,16 +1114,12 @@ export default function AdminTeacherPage() {
               <form
                 onSubmit={handleSaveLesson}
                 className={`space-y-4 p-5 rounded-xl border ${
-                  editingLessonId
-                    ? 'bg-sky-50/70 border-sky-300'
-                    : 'bg-slate-50 border-slate-200/80'
+                  editingLessonId ? 'bg-sky-50/70 border-sky-300' : 'bg-slate-50 border-slate-200/80'
                 }`}
               >
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                   <span className="text-sm font-bold text-slate-800">
-                    {editingLessonId
-                      ? `Mode Edit Bab ${orderIndex}`
-                      : `Tambah Bab Baru ke ${activeCourse?.title}`}
+                    {editingLessonId ? `Mode Edit Bab ${orderIndex}` : `Tambah Bab Baru ke ${activeCourse?.title}`}
                   </span>
                   <button
                     type="button"
@@ -924,11 +1133,9 @@ export default function AdminTeacherPage() {
                   </button>
                 </div>
 
-                <div className="grid grid-cols-4 gap-3">
-                  <div className="col-span-1">
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Urutan Bab
-                    </label>
+                <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+                  <div className="sm:col-span-1">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">Urutan Bab</label>
                     <input
                       type="number"
                       min={1}
@@ -938,7 +1145,19 @@ export default function AdminTeacherPage() {
                       className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
                     />
                   </div>
-                  <div className="col-span-3">
+                  <div className="sm:col-span-1">
+                    <label className="block text-xs font-semibold text-amber-800 mb-1">KKM Lulus</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      required
+                      value={minScore}
+                      onChange={(e) => setMinScore(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-xl border border-amber-300 text-sm font-bold bg-white"
+                    />
+                  </div>
+                  <div className="sm:col-span-4">
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
                       Judul Bab / Materi
                     </label>
@@ -1009,9 +1228,7 @@ export default function AdminTeacherPage() {
                   type="submit"
                   disabled={savingLesson}
                   className={`w-full py-3 rounded-xl text-white font-semibold text-sm transition ${
-                    editingLessonId
-                      ? 'bg-sky-600 hover:bg-sky-700'
-                      : 'bg-emerald-600 hover:bg-emerald-700'
+                    editingLessonId ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700'
                   }`}
                 >
                   {savingLesson
@@ -1031,9 +1248,7 @@ export default function AdminTeacherPage() {
             {activeCourse && (
               <div
                 className={`p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                  isCertOn
-                    ? 'bg-emerald-50/80 border-emerald-200'
-                    : 'bg-amber-50/80 border-amber-200'
+                  isCertOn ? 'bg-emerald-50/80 border-emerald-200' : 'bg-amber-50/80 border-amber-200'
                 }`}
               >
                 <div className="flex items-start gap-2.5">
@@ -1056,7 +1271,6 @@ export default function AdminTeacherPage() {
                     </p>
                   </div>
                 </div>
-
                 <button
                   type="button"
                   disabled={togglingCert}
@@ -1067,11 +1281,7 @@ export default function AdminTeacherPage() {
                       : 'bg-emerald-600 hover:bg-emerald-700 text-white'
                   }`}
                 >
-                  {togglingCert
-                    ? 'Menyimpan...'
-                    : isCertOn
-                    ? 'Matikan Sertifikat (OFF)'
-                    : 'Aktifkan Sertifikat (ON)'}
+                  {togglingCert ? 'Menyimpan...' : isCertOn ? 'Matikan Sertifikat (OFF)' : 'Aktifkan Sertifikat (ON)'}
                 </button>
               </div>
             )}
@@ -1089,14 +1299,13 @@ export default function AdminTeacherPage() {
                   }}
                   className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"
                 >
-                  <Plus className="w-3.5 h-3.5" />
-                  Tambah Bab Baru
+                  <Plus className="w-3.5 h-3.5" /> Tambah Bab Baru
                 </button>
               </div>
 
               {lessons.length === 0 ? (
                 <p className="text-sm text-slate-500 py-6 text-center">
-                  Belum ada materi di kelas ini. Klik &quot;+ Tambah Materi Bab&quot; di atas.
+                  Belum ada materi di kelas ini. Klik &quot;+ Tambah Bab&quot; di atas.
                 </p>
               ) : (
                 lessons.map((l) => (
@@ -1108,14 +1317,18 @@ export default function AdminTeacherPage() {
                         : 'border-slate-200 bg-white'
                     }`}
                   >
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="font-semibold text-sm text-slate-900 truncate">
-                        {l.order_index}. {l.title}
-                      </p>
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-semibold text-sm text-slate-900 truncate">
+                          {l.order_index}. {l.title}
+                        </p>
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900">
+                          KKM: {l.min_score ?? 75}
+                        </span>
+                      </div>
                       {l.youtube_url && (
                         <p className="text-xs text-emerald-700 flex items-center gap-1 truncate">
-                          {l.youtube_url.includes('youtube') ||
-                          l.youtube_url.includes('youtu.be') ? (
+                          {l.youtube_url.includes('youtube') || l.youtube_url.includes('youtu.be') ? (
                             <Video className="w-3.5 h-3.5 text-red-600 shrink-0" />
                           ) : (
                             <Globe className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1137,8 +1350,7 @@ export default function AdminTeacherPage() {
                         onClick={() => startEditLesson(l)}
                         className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 transition"
                       >
-                        <Pencil className="w-3.5 h-3.5" />
-                        Edit Materi
+                        <Pencil className="w-3.5 h-3.5" /> Edit Materi
                       </button>
 
                       <button
@@ -1150,8 +1362,7 @@ export default function AdminTeacherPage() {
                             : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
                         }`}
                       >
-                        <HelpCircle className="w-3.5 h-3.5" />
-                        Kuis
+                        <HelpCircle className="w-3.5 h-3.5" /> Kuis
                       </button>
 
                       <button
@@ -1163,8 +1374,7 @@ export default function AdminTeacherPage() {
                             : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border-indigo-200'
                         }`}
                       >
-                        <ClipboardList className="w-3.5 h-3.5" />
-                        Lembar Tugas
+                        <ClipboardList className="w-3.5 h-3.5" /> Lembar Tugas
                       </button>
 
                       <button
@@ -1219,7 +1429,6 @@ export default function AdminTeacherPage() {
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
                     />
                   </div>
-
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Instruksi Tugas untuk Siswa
@@ -1233,7 +1442,6 @@ export default function AdminTeacherPage() {
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm"
                     />
                   </div>
-
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Link Lampiran Contoh / Template LKPD (Opsional)
@@ -1280,12 +1488,9 @@ export default function AdminTeacherPage() {
                     </p>
                   ) : (
                     submissions.map((sub) => {
-                      const prof = Array.isArray(sub.profiles)
-                        ? sub.profiles[0]
-                        : sub.profiles
+                      const prof = Array.isArray(sub.profiles) ? sub.profiles[0] : sub.profiles
                       const studentName = prof?.full_name || 'Siswa'
                       const draft = gradeDrafts[sub.id] || { score: '', feedback: '' }
-
                       return (
                         <div
                           key={sub.id}
@@ -1372,7 +1577,7 @@ export default function AdminTeacherPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-xs font-bold uppercase text-amber-800">
-                      Bank Soal Pemahaman (Syarat Lulus Bab)
+                      Bank Soal Pemahaman (Syarat Lulus Bab — KKM {quizLesson.min_score ?? 75})
                     </span>
                     <h4 className="font-bold text-slate-900 text-base">
                       {quizLesson.order_index}. {quizLesson.title} ({questions.length} Soal)
@@ -1393,16 +1598,12 @@ export default function AdminTeacherPage() {
                 <form
                   onSubmit={handleSaveSingleQuestion}
                   className={`space-y-2.5 p-4 rounded-xl border ${
-                    editingQuestionId
-                      ? 'bg-sky-50 border-sky-300'
-                      : 'bg-white border-amber-200/80'
+                    editingQuestionId ? 'bg-sky-50 border-sky-300' : 'bg-white border-amber-200/80'
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <p className="text-xs font-bold text-slate-700">
-                      {editingQuestionId
-                        ? '✏️ Edit Soal Terpilih'
-                        : '+ Tambah Soal Satuan'}
+                      {editingQuestionId ? '✏️ Edit Soal Terpilih' : '+ Tambah Soal Satuan'}
                     </p>
                     {editingQuestionId && (
                       <button
@@ -1414,7 +1615,6 @@ export default function AdminTeacherPage() {
                       </button>
                     )}
                   </div>
-
                   <input
                     type="text"
                     required
@@ -1475,9 +1675,7 @@ export default function AdminTeacherPage() {
                       type="submit"
                       disabled={savingQuestion}
                       className={`px-4 py-2 rounded-lg text-white text-xs font-bold ${
-                        editingQuestionId
-                          ? 'bg-sky-600 hover:bg-sky-700'
-                          : 'bg-emerald-600 hover:bg-emerald-700'
+                        editingQuestionId ? 'bg-sky-600 hover:bg-sky-700' : 'bg-emerald-600 hover:bg-emerald-700'
                       }`}
                     >
                       {editingQuestionId ? 'Simpan Perubahan Soal' : 'Simpan Soal'}
@@ -1516,9 +1714,7 @@ export default function AdminTeacherPage() {
                     <div
                       key={q.id}
                       className={`p-3 rounded-xl border flex items-start justify-between gap-2 text-xs ${
-                        editingQuestionId === q.id
-                          ? 'bg-sky-50 border-sky-400'
-                          : 'bg-white border-slate-200'
+                        editingQuestionId === q.id ? 'bg-sky-50 border-sky-400' : 'bg-white border-slate-200'
                       }`}
                     >
                       <div>
