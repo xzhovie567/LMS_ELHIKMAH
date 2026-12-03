@@ -28,6 +28,8 @@ import {
   ShieldCheck,
   Sparkles,
   Clock,
+  Users,
+  Search,
 } from 'lucide-react'
 
 interface Course {
@@ -80,6 +82,13 @@ interface EnrolledStudent {
   full_name: string
 }
 
+interface UserProfileItem {
+  id: string
+  full_name: string | null
+  role: string | null
+  created_at?: string
+}
+
 type AccessMode = 'auto' | 'locked' | 'unlocked'
 
 function splitLessonFields(lesson: Lesson) {
@@ -115,6 +124,7 @@ export default function AdminTeacherPage() {
   const supabase = createClient()
 
   const [userId, setUserId] = useState<string | null>(null)
+  const [userRole, setUserRole] = useState<string>('instructor')
   const [courses, setCourses] = useState<Course[]>([])
   const [selectedCourseId, setSelectedCourseId] = useState<string>('')
   const [lessons, setLessons] = useState<Lesson[]>([])
@@ -122,8 +132,10 @@ export default function AdminTeacherPage() {
   const [exporting, setExporting] = useState(false)
   const [togglingCert, setTogglingCert] = useState(false)
 
-  // Tab Panel Guru
-  const [adminTab, setAdminTab] = useState<'bab' | 'form_materi' | 'akses_siswa' | 'buat_kelas'>('bab')
+  // Tab Panel Guru & Admin
+  const [adminTab, setAdminTab] = useState<
+    'bab' | 'form_materi' | 'akses_siswa' | 'buat_kelas' | 'kelola_pengajar'
+  >('bab')
 
   // State Buat Kelas
   const [title, setTitle] = useState('')
@@ -178,6 +190,12 @@ export default function AdminTeacherPage() {
   const [loadingAccess, setLoadingAccess] = useState(false)
   const [savingAccessLessonId, setSavingAccessLessonId] = useState<string | null>(null)
 
+  // State Kelola Pengajar & Admin (Khusus Role Admin)
+  const [allUsers, setAllUsers] = useState<UserProfileItem[]>([])
+  const [userSearch, setUserSearch] = useState('')
+  const [loadingUsers, setLoadingUsers] = useState(false)
+  const [updatingRoleUserId, setUpdatingRoleUserId] = useState<string | null>(null)
+
   const loadTeacherData = useCallback(async () => {
     setLoading(true)
     const {
@@ -202,6 +220,7 @@ export default function AdminTeacherPage() {
     }
 
     setUserId(user.id)
+    setUserRole(role)
 
     const { data: myCourses } = await supabase
       .from('courses')
@@ -214,11 +233,22 @@ export default function AdminTeacherPage() {
       if (myCourses.length > 0 && !selectedCourseId) {
         setSelectedCourseId(myCourses[0].id)
       } else if (myCourses.length === 0) {
-        setAdminTab('buat_kelas')
+        setAdminTab(role === 'admin' ? 'kelola_pengajar' : 'buat_kelas')
       }
     }
     setLoading(false)
   }, [router, selectedCourseId, supabase])
+
+  const loadAllProfiles = useCallback(async () => {
+    setLoadingUsers(true)
+    const { data } = await supabase
+      .from('profiles')
+      .select('id, full_name, role, created_at')
+      .order('full_name', { ascending: true })
+
+    setAllUsers((data as UserProfileItem[]) || [])
+    setLoadingUsers(false)
+  }, [supabase])
 
   const loadLessons = useCallback(
     async (cId: string) => {
@@ -404,6 +434,35 @@ export default function AdminTeacherPage() {
       loadStudentAccessOverrides(selectedStudentId, lessons)
     }
   }, [selectedStudentId, lessons, loadStudentAccessOverrides])
+
+  useEffect(() => {
+    if (adminTab === 'kelola_pengajar' && userRole === 'admin') {
+      loadAllProfiles()
+    }
+  }, [adminTab, userRole, loadAllProfiles])
+
+  const handleChangeUserRole = async (targetUserId: string, newRole: 'student' | 'instructor' | 'admin') => {
+    if (targetUserId === userId && newRole !== 'admin') {
+      if (!confirm('Yakin menurunkan role akun Anda sendiri? Anda tidak akan bisa mengakses menu Kelola Pengajar lagi.')) {
+        return
+      }
+    }
+
+    setUpdatingRoleUserId(targetUserId)
+    const { error } = await supabase
+      .from('profiles')
+      .update({ role: newRole })
+      .eq('id', targetUserId)
+
+    if (!error) {
+      setAllUsers((prev) =>
+        prev.map((u) => (u.id === targetUserId ? { ...u, role: newRole } : u))
+      )
+    } else {
+      alert('Gagal mengubah role pengguna: ' + error.message)
+    }
+    setUpdatingRoleUserId(null)
+  }
 
   const resetLessonForm = (nextOrder?: number) => {
     setEditingLessonId(null)
@@ -848,6 +907,10 @@ export default function AdminTeacherPage() {
   const studentProgressPct =
     lessons.length > 0 ? Math.round((studentDoneCount / lessons.length) * 100) : 0
 
+  const filteredUsers = allUsers.filter((u) =>
+    (u.full_name || 'Pengguna Tanpa Nama').toLowerCase().includes(userSearch.toLowerCase())
+  )
+
   return (
     <div className="min-h-screen bg-slate-50">
       <header className="bg-white border-b border-slate-200 sticky top-0 z-10">
@@ -880,7 +943,7 @@ export default function AdminTeacherPage() {
       </header>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* BAR PEMILIH KELAS + 4 TAB WORKSPACE GURU */}
+        {/* BAR PEMILIH KELAS + TAB WORKSPACE GURU & ADMIN */}
         <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -905,7 +968,11 @@ export default function AdminTeacherPage() {
             </select>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-slate-100">
+          <div
+            className={`grid grid-cols-2 ${
+              userRole === 'admin' ? 'sm:grid-cols-5' : 'sm:grid-cols-4'
+            } gap-2 pt-3 border-t border-slate-100`}
+          >
             <button
               type="button"
               onClick={() => setAdminTab('bab')}
@@ -957,8 +1024,144 @@ export default function AdminTeacherPage() {
               <Plus className="w-4 h-4 shrink-0" />
               Buat Kelas Baru
             </button>
+            {userRole === 'admin' && (
+              <button
+                type="button"
+                onClick={() => setAdminTab('kelola_pengajar')}
+                className={`col-span-2 sm:col-span-1 flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold border transition ${
+                  adminTab === 'kelola_pengajar'
+                    ? 'bg-purple-600 text-white border-purple-600'
+                    : 'bg-purple-50/70 text-purple-900 border-purple-200 hover:bg-purple-100'
+                }`}
+              >
+                <Users className="w-4 h-4 shrink-0" />
+                Kelola Pengajar
+              </button>
+            )}
           </div>
         </div>
+
+        {/* TAB 5: KELOLA PENGAJAR & ROLE PENGGUNA (KHUSUS ADMIN) */}
+        {adminTab === 'kelola_pengajar' && userRole === 'admin' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <div>
+                <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <Users className="w-5 h-5 text-purple-600" />
+                  Manajemen Instruktur &amp; Hak Akses Akun ({allUsers.length})
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Angkat pengguna terdaftar menjadi <strong>Instruktur</strong> (bisa buat kelas &amp; kelola
+                  materi) atau <strong>Admin</strong>.
+                </p>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Cari nama pengguna..."
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs bg-slate-50"
+                />
+              </div>
+            </div>
+
+            {loadingUsers ? (
+              <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500">
+                <Loader2 className="w-4 h-4 animate-spin text-purple-600" />
+                Memuat daftar akun terdaftar...
+              </div>
+            ) : filteredUsers.length === 0 ? (
+              <p className="text-sm text-slate-500 text-center py-8">
+                Tidak ada pengguna yang cocok dengan pencarian Anda.
+              </p>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredUsers.map((u) => {
+                  const currentRole = (u.role || 'student').toLowerCase()
+                  const isBusy = updatingRoleUserId === u.id
+                  return (
+                    <div
+                      key={u.id}
+                      className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="font-bold text-sm text-slate-900 truncate">
+                            {u.full_name || 'Pengguna Tanpa Nama'}
+                          </p>
+                          {u.id === userId && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                              Akun Anda
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Status Saat Ini:{' '}
+                          <span
+                            className={`font-bold uppercase ${
+                              currentRole === 'admin'
+                                ? 'text-purple-700'
+                                : currentRole === 'instructor' || currentRole === 'teacher'
+                                ? 'text-emerald-700'
+                                : 'text-slate-600'
+                            }`}
+                          >
+                            {currentRole === 'admin'
+                              ? 'Admin Utama'
+                              : currentRole === 'instructor' || currentRole === 'teacher'
+                              ? 'Instruktur / Guru'
+                              : 'Siswa'}
+                          </span>
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleChangeUserRole(u.id, 'student')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                            currentRole === 'student'
+                              ? 'bg-slate-800 text-white border-slate-800'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          Siswa
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleChangeUserRole(u.id, 'instructor')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                            currentRole === 'instructor' || currentRole === 'teacher'
+                              ? 'bg-emerald-600 text-white border-emerald-600'
+                              : 'bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50'
+                          }`}
+                        >
+                          Instruktur
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleChangeUserRole(u.id, 'admin')}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                            currentRole === 'admin'
+                              ? 'bg-purple-600 text-white border-purple-600'
+                              : 'bg-white text-purple-700 border-purple-200 hover:bg-purple-50'
+                          }`}
+                        >
+                          Admin
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* TAB 4: BUAT KELAS BARU */}
         {adminTab === 'buat_kelas' && (
