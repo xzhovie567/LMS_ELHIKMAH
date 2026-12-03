@@ -27,6 +27,7 @@ import {
   Layers,
   ShieldCheck,
   Sparkles,
+  Clock,
 } from 'lucide-react'
 
 interface Course {
@@ -167,10 +168,13 @@ export default function AdminTeacherPage() {
   const [gradeDrafts, setGradeDrafts] = useState<Record<string, { score: string; feedback: string }>>({})
   const [savingGradeId, setSavingGradeId] = useState<string | null>(null)
 
-  // State Kontrol Akses Siswa per Bab
+  // State Kontrol Akses & Progres Siswa per Bab
   const [students, setStudents] = useState<EnrolledStudent[]>([])
   const [selectedStudentId, setSelectedStudentId] = useState<string>('')
   const [studentAccessMap, setStudentAccessMap] = useState<Record<string, AccessMode>>({})
+  const [studentCompletedSet, setStudentCompletedSet] = useState<Set<string>>(new Set())
+  const [studentQuizScores, setStudentQuizScores] = useState<Record<string, number>>({})
+  const [studentTaskScores, setStudentTaskScores] = useState<Record<string, number | null>>({})
   const [loadingAccess, setLoadingAccess] = useState(false)
   const [savingAccessLessonId, setSavingAccessLessonId] = useState<string | null>(null)
 
@@ -255,6 +259,9 @@ export default function AdminTeacherPage() {
       } else {
         setSelectedStudentId('')
         setStudentAccessMap({})
+        setStudentCompletedSet(new Set())
+        setStudentQuizScores({})
+        setStudentTaskScores({})
       }
     },
     [supabase]
@@ -264,23 +271,65 @@ export default function AdminTeacherPage() {
     async (studentId: string, courseLessons: Lesson[]) => {
       if (!studentId || courseLessons.length === 0) {
         setStudentAccessMap({})
+        setStudentCompletedSet(new Set())
+        setStudentQuizScores({})
+        setStudentTaskScores({})
         return
       }
       setLoadingAccess(true)
       const lessonIds = courseLessons.map((l) => l.id)
-      const { data } = await supabase
-        .from('student_lesson_access')
-        .select('lesson_id, access_status')
-        .eq('user_id', studentId)
-        .in('lesson_id', lessonIds)
+
+      const [{ data: accessData }, { data: progData }, { data: quizData }, { data: subData }] =
+        await Promise.all([
+          supabase
+            .from('student_lesson_access')
+            .select('lesson_id, access_status')
+            .eq('user_id', studentId)
+            .in('lesson_id', lessonIds),
+          supabase
+            .from('lesson_progress')
+            .select('lesson_id')
+            .eq('user_id', studentId)
+            .eq('is_completed', true)
+            .in('lesson_id', lessonIds),
+          supabase
+            .from('lesson_quiz_attempts')
+            .select('lesson_id, score')
+            .eq('user_id', studentId)
+            .in('lesson_id', lessonIds),
+          supabase
+            .from('lesson_submissions')
+            .select('lesson_id, score')
+            .eq('user_id', studentId)
+            .in('lesson_id', lessonIds),
+        ])
 
       const map: Record<string, AccessMode> = {}
-      ;(data || []).forEach((item: any) => {
-        if (item.access_status === 'locked' || item.access_status === 'unlocked' || item.access_status === 'auto') {
+      ;(accessData || []).forEach((item: any) => {
+        if (
+          item.access_status === 'locked' ||
+          item.access_status === 'unlocked' ||
+          item.access_status === 'auto'
+        ) {
           map[item.lesson_id] = item.access_status
         }
       })
       setStudentAccessMap(map)
+
+      setStudentCompletedSet(new Set((progData || []).map((p: any) => p.lesson_id)))
+
+      const qScores: Record<string, number> = {}
+      ;(quizData || []).forEach((q: any) => {
+        qScores[q.lesson_id] = q.score
+      })
+      setStudentQuizScores(qScores)
+
+      const tScores: Record<string, number | null> = {}
+      ;(subData || []).forEach((s: any) => {
+        tScores[s.lesson_id] = s.score !== null && s.score !== undefined ? Number(s.score) : null
+      })
+      setStudentTaskScores(tScores)
+
       setLoadingAccess(false)
     },
     [supabase]
@@ -795,6 +844,9 @@ export default function AdminTeacherPage() {
 
   const activeCourse = courses.find((c) => c.id === selectedCourseId)
   const isCertOn = Boolean(activeCourse?.certificate_enabled)
+  const studentDoneCount = lessons.filter((l) => studentCompletedSet.has(l.id)).length
+  const studentProgressPct =
+    lessons.length > 0 ? Math.round((studentDoneCount / lessons.length) * 100) : 0
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -992,17 +1044,17 @@ export default function AdminTeacherPage() {
           </div>
         )}
 
-        {/* TAB 3: KONTROL KUNCI & AKSES BAB PER SISWA */}
+        {/* TAB 3: KONTROL KUNCI, PROGRES & AKSES BAB PER SISWA */}
         {adminTab === 'akses_siswa' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
               <div>
                 <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
                   <ShieldCheck className="w-5 h-5 text-amber-600" />
-                  Kontrol Gembok &amp; Hak Akses Bab per Siswa
+                  Progres &amp; Kontrol Akses Bab per Siswa
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Atur apakah siswa mengikuti syarat KKM otomatis, dikunci paksa, atau dibuka paksa per bab.
+                  Pantau capaian bab, nilai kuis/tugas siswa, serta atur gembok bab secara individual.
                 </p>
               </div>
               <div className="w-full sm:w-72">
@@ -1024,6 +1076,23 @@ export default function AdminTeacherPage() {
               </div>
             </div>
 
+            {students.length > 0 && !loadingAccess && (
+              <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-emerald-950">
+                  Ringkasan Progres:{' '}
+                  <span className="font-bold text-emerald-700">
+                    {studentDoneCount} dari {lessons.length} Bab Tuntas ({studentProgressPct}%)
+                  </span>
+                </div>
+                <div className="w-full sm:w-48 h-2 bg-emerald-200/80 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-emerald-600 transition-all"
+                    style={{ width: `${studentProgressPct}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
             {students.length === 0 ? (
               <p className="text-sm text-slate-500 text-center py-8">
                 Belum ada siswa yang bergabung ke kelas ini menggunakan kode undangan.
@@ -1031,25 +1100,58 @@ export default function AdminTeacherPage() {
             ) : loadingAccess ? (
               <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-500">
                 <Loader2 className="w-4 h-4 animate-spin text-amber-600" />
-                Memuat pengaturan akses siswa...
+                Memuat progres &amp; pengaturan akses siswa...
               </div>
             ) : (
               <div className="space-y-3">
                 {lessons.map((l) => {
                   const currentMode: AccessMode = studentAccessMap[l.id] || 'auto'
                   const isBusy = savingAccessLessonId === l.id
+                  const isDone = studentCompletedSet.has(l.id)
+                  const qScore = studentQuizScores[l.id]
+                  const hasSubmittedTask = Object.prototype.hasOwnProperty.call(studentTaskScores, l.id)
+                  const tScore = studentTaskScores[l.id]
+
                   return (
                     <div
                       key={l.id}
-                      className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        isDone
+                          ? 'border-emerald-200 bg-emerald-50/30'
+                          : 'border-slate-200 bg-slate-50/50'
+                      }`}
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-1">
                         <p className="font-bold text-sm text-slate-900 truncate">
                           {l.order_index}. {l.title}
                         </p>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          Syarat KKM Bab: <span className="font-bold text-slate-700">{l.min_score ?? 75}</span>
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="px-2 py-0.5 rounded bg-slate-200/70 text-slate-700 font-semibold">
+                            KKM: {l.min_score ?? 75}
+                          </span>
+
+                          {isDone ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                              <CheckCircle2 className="w-3 h-3" /> Selesai
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">
+                              <Clock className="w-3 h-3" /> Belum Selesai
+                            </span>
+                          )}
+
+                          {qScore !== undefined && (
+                            <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">
+                              Nilai Kuis: {qScore}
+                            </span>
+                          )}
+
+                          {hasSubmittedTask && (
+                            <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold">
+                              {tScore !== null ? `Nilai Tugas: ${tScore}` : 'Tugas Terkirim'}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
