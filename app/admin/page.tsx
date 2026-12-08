@@ -28,10 +28,10 @@ import {
   ShieldCheck,
   Sparkles,
   Clock,
-  Users,
   Search,
   BarChart3,
   UserCog,
+  Mail,
 } from 'lucide-react'
 
 interface Course {
@@ -89,6 +89,7 @@ interface EnrolledStudent {
 interface UserProfileItem {
   id: string
   full_name: string | null
+  email: string | null
   role: string | null
   created_at?: string
 }
@@ -244,7 +245,6 @@ export default function AdminTeacherPage() {
     setUserId(user.id)
     setUserRole(role)
 
-    // Jika ADMIN, tampilkan semua kelas dari seluruh instruktur; jika INSTRUCTOR, kelas miliknya saja
     let courseQuery = supabase
       .from('courses')
       .select('*, profiles(full_name)')
@@ -271,7 +271,7 @@ export default function AdminTeacherPage() {
     setLoadingUsers(true)
     const { data } = await supabase
       .from('profiles')
-      .select('id, full_name, role, created_at')
+      .select('id, full_name, email, role, created_at')
       .order('full_name', { ascending: true })
 
     setAllUsers((data as UserProfileItem[]) || [])
@@ -1042,16 +1042,17 @@ export default function AdminTeacherPage() {
     lessons.length > 0 ? Math.round((studentDoneCount / lessons.length) * 100) : 0
 
   const filteredUsers = allUsers.filter((u) => {
-    const matchesName = (u.full_name || 'Pengguna Tanpa Nama')
-      .toLowerCase()
-      .includes(userSearch.toLowerCase())
+    const keyword = userSearch.toLowerCase()
+    const matchesSearch =
+      (u.full_name || 'Pengguna Tanpa Nama').toLowerCase().includes(keyword) ||
+      (u.email || '').toLowerCase().includes(keyword)
     const roleNorm = (u.role || 'student').toLowerCase()
     const matchesRole =
       roleFilter === 'all' ||
       (roleFilter === 'instructor'
         ? roleNorm === 'instructor' || roleNorm === 'teacher'
         : roleNorm === roleFilter)
-    return matchesName && matchesRole
+    return matchesSearch && matchesRole
   })
 
   return (
@@ -1222,7 +1223,7 @@ export default function AdminTeacherPage() {
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Atur hak akses akun (<strong>Siswa</strong>, <strong>Instruktur</strong>, atau{' '}
-                  <strong>Admin</strong>), ubah nama pengguna, atau hapus akun yang tidak aktif.
+                  <strong>Admin</strong>), lihat email login, ubah nama, atau hapus profil akun.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
@@ -1236,13 +1237,13 @@ export default function AdminTeacherPage() {
                   <option value="instructor">Instruktur</option>
                   <option value="student">Siswa</option>
                 </select>
-                <div className="relative w-full sm:w-56">
+                <div className="relative w-full sm:w-64">
                   <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={userSearch}
                     onChange={(e) => setUserSearch(e.target.value)}
-                    placeholder="Cari nama akun..."
+                    placeholder="Cari nama atau email..."
                     className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-300 text-xs bg-slate-50"
                   />
                 </div>
@@ -1270,7 +1271,7 @@ export default function AdminTeacherPage() {
                       key={u.id}
                       className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 space-y-1">
                         {isEditingThisName ? (
                           <div className="flex items-center gap-2 max-w-sm">
                             <input
@@ -1296,7 +1297,7 @@ export default function AdminTeacherPage() {
                             </button>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <p className="font-bold text-sm text-slate-900 truncate">
                               {u.full_name || 'Pengguna Tanpa Nama'}
                             </p>
@@ -1318,24 +1319,31 @@ export default function AdminTeacherPage() {
                             )}
                           </div>
                         )}
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          Role Aktif:{' '}
-                          <span
-                            className={`font-bold uppercase ${
-                              currentRole === 'admin'
-                                ? 'text-purple-700'
-                                : currentRole === 'instructor' || currentRole === 'teacher'
-                                ? 'text-emerald-700'
-                                : 'text-slate-600'
-                            }`}
-                          >
-                            {currentRole === 'admin'
-                              ? 'Admin Utama'
-                              : currentRole === 'instructor' || currentRole === 'teacher'
-                              ? 'Instruktur / Guru'
-                              : 'Siswa'}
+
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                          <span className="inline-flex items-center gap-1 font-mono text-slate-700 bg-white px-2 py-0.5 rounded border border-slate-200">
+                            <Mail className="w-3 h-3 text-purple-600 shrink-0" />
+                            {u.email || 'Email belum tersinkron'}
                           </span>
-                        </p>
+                          <span>
+                            Role:{' '}
+                            <span
+                              className={`font-bold uppercase ${
+                                currentRole === 'admin'
+                                  ? 'text-purple-700'
+                                  : currentRole === 'instructor' || currentRole === 'teacher'
+                                  ? 'text-emerald-700'
+                                  : 'text-slate-600'
+                              }`}
+                            >
+                              {currentRole === 'admin'
+                                ? 'Admin Utama'
+                                : currentRole === 'instructor' || currentRole === 'teacher'
+                                ? 'Instruktur / Guru'
+                                : 'Siswa'}
+                            </span>
+                          </span>
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5 shrink-0">
