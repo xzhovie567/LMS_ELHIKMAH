@@ -665,6 +665,45 @@ export default function AdminTeacherPage() {
     setSavingAccessLessonId(null)
   }
 
+  const handleBulkLessonAccess = async (lessonId: string, status: AccessMode) => {
+    if (students.length === 0) {
+      alert('Belum ada siswa yang terdaftar di kelas ini.')
+      return
+    }
+    const labelAksi =
+      status === 'locked'
+        ? 'MENGUNCI PAKSA'
+        : status === 'unlocked'
+        ? 'MEMBUKA PAKSA'
+        : 'MENGEMBALIKAN KE OTOMATIS (KKM)'
+
+    if (!confirm(`Yakin ingin ${labelAksi} bab ini untuk seluruh (${students.length}) siswa di kelas ini?`)) {
+      return
+    }
+
+    setSavingAccessLessonId(lessonId)
+    const payloads = students.map((st) => ({
+      user_id: st.user_id,
+      lesson_id: lessonId,
+      access_status: status,
+      updated_at: new Date().toISOString(),
+    }))
+
+    const { error } = await supabase
+      .from('student_lesson_access')
+      .upsert(payloads, { onConflict: 'user_id,lesson_id' })
+
+    if (!error) {
+      if (selectedStudentId) {
+        setStudentAccessMap((prev) => ({ ...prev, [lessonId]: status }))
+      }
+      alert(`Berhasil! Status bab telah diperbarui untuk seluruh (${students.length}) siswa.`)
+    } else {
+      alert('Gagal mengatur akses massal: ' + error.message)
+    }
+    setSavingAccessLessonId(null)
+  }
+
   const handleToggleCertificate = async (course: Course) => {
     setTogglingCert(true)
     const nextStatus = !course.certificate_enabled
@@ -1995,6 +2034,26 @@ export default function AdminTeacherPage() {
                         }`}
                       >
                         <ClipboardList className="w-3.5 h-3.5" /> Lembar Tugas
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={savingAccessLessonId === l.id}
+                        onClick={() => handleBulkLessonAccess(l.id, 'locked')}
+                        className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition"
+                        title="Kunci bab ini untuk semua siswa"
+                      >
+                        <Lock className="w-3.5 h-3.5" /> Kunci Semua
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={savingAccessLessonId === l.id}
+                        onClick={() => handleBulkLessonAccess(l.id, 'unlocked')}
+                        className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 transition"
+                        title="Buka bab ini untuk semua siswa"
+                      >
+                        <Unlock className="w-3.5 h-3.5" /> Buka Semua
                       </button>
 
                       <button
