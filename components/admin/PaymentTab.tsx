@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
-import { createClient } from '@/utils/supabase/client'
 import { downloadReceiptJpg } from '@/utils/receiptJpg'
 import { Wallet, Download, Trash2, Plus, Loader2, CheckCircle2, ExternalLink } from 'lucide-react'
 
@@ -20,7 +19,7 @@ interface PaymentRecord {
   amount: number
   status: string
   paid_at: string
-  profiles?: { full_name: string | null } | { full_name: string | null }[]
+  student_name?: string
 }
 
 function generateReferenceNo(): string {
@@ -33,7 +32,6 @@ function generateReferenceNo(): string {
 }
 
 export default function PaymentTab() {
-  const supabase = createClient()
   const [students, setStudents] = useState<StudentOption[]>([])
   const [payments, setPayments] = useState<PaymentRecord[]>([])
   const [loading, setLoading] = useState(true)
@@ -49,27 +47,24 @@ export default function PaymentTab() {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const [{ data: usersData }, { data: payData }] = await Promise.all([
-        supabase.from('profiles').select('id, full_name, email').order('full_name', { ascending: true }),
-        supabase.from('payments').select('*').order('created_at', { ascending: false }),
-      ])
+      const res = await fetch('/api/admin/payments', { cache: 'no-store' })
+      const json = await res.json()
+      if (res.ok) {
+        const userList: StudentOption[] = json.students || []
+        setStudents(userList)
+        setSelectedUserId((prev) => prev || (userList[0]?.id ?? ''))
 
-      const userList = (usersData as StudentOption[]) || []
-      setStudents(userList)
-      if (userList.length > 0 && !selectedUserId) {
-        setSelectedUserId(userList[0].id)
+        const nameMap = new Map(userList.map((u) => [u.id, u.full_name]))
+        const enriched: PaymentRecord[] = (json.payments || []).map((p: PaymentRecord) => ({
+          ...p,
+          student_name: nameMap.get(p.user_id) || 'Siswa El-Hikmah',
+        }))
+        setPayments(enriched)
       }
-
-      const nameMap = new Map(userList.map((u) => [u.id, u.full_name]))
-      const enriched = ((payData as PaymentRecord[]) || []).map((p) => ({
-        ...p,
-        profiles: { full_name: nameMap.get(p.user_id) || 'Siswa El-Hikmah' },
-      }))
-      setPayments(enriched)
     } finally {
       setLoading(false)
     }
-  }, [selectedUserId, supabase])
+  }, [])
 
   useEffect(() => {
     loadData()
@@ -102,7 +97,8 @@ export default function PaymentTab() {
       if (!res.ok) {
         alert('Gagal menyimpan pembayaran: ' + (json.error || 'Server error'))
       } else {
-        await loadData()
+        const studentName = students.find((s) => s.id === selectedUserId)?.full_name || 'Siswa El-Hikmah'
+        setPayments((prev) => [{ ...json.data, student_name: studentName }, ...prev])
       }
     } catch (err: any) {
       alert('Gagal menghubungi server: ' + (err?.message || 'Unknown error'))
@@ -114,10 +110,9 @@ export default function PaymentTab() {
   const handlePrintJpg = async (item: PaymentRecord) => {
     setPrintingId(item.id)
     try {
-      const prof = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles
       await downloadReceiptJpg({
         reference_no: item.reference_no,
-        student_name: prof?.full_name || 'Siswa El-Hikmah',
+        student_name: item.student_name || 'Siswa El-Hikmah',
         payment_type: item.payment_type,
         period_label: item.period_label,
         paid_at: item.paid_at,
@@ -256,62 +251,59 @@ export default function PaymentTab() {
           </p>
         ) : (
           <div className="space-y-2.5">
-            {payments.map((item) => {
-              const prof = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles
-              return (
-                <div
-                  key={item.id}
-                  className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-bold text-sm text-slate-900 truncate">
-                        {prof?.full_name || 'Siswa'}
-                      </p>
-                      <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-slate-200/80 text-slate-700">
-                        {item.reference_no}
-                      </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                        <CheckCircle2 className="w-3 h-3" /> Terverifikasi
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-600">
-                      {item.payment_type} • <strong>{item.period_label}</strong> •{' '}
-                      <span className="font-bold text-amber-800">
-                        Rp {Number(item.amount).toLocaleString('id-ID')},-
-                      </span>
+            {payments.map((item) => (
+              <div
+                key={item.id}
+                className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="font-bold text-sm text-slate-900 truncate">
+                      {item.student_name || 'Siswa'}
                     </p>
+                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-slate-200/80 text-slate-700">
+                      {item.reference_no}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                      <CheckCircle2 className="w-3 h-3" /> Terverifikasi
+                    </span>
                   </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <a
-                      href={`/verify/${encodeURIComponent(item.reference_no)}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" /> Cek QR
-                    </a>
-                    <button
-                      type="button"
-                      disabled={printingId === item.id}
-                      onClick={() => handlePrintJpg(item)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      {printingId === item.id ? 'Memproses...' : 'Cetak JPG'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeletePayment(item.id, item.reference_no)}
-                      className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <p className="text-xs text-slate-600">
+                    {item.payment_type} • <strong>{item.period_label}</strong> •{' '}
+                    <span className="font-bold text-amber-800">
+                      Rp {Number(item.amount).toLocaleString('id-ID')},-
+                    </span>
+                  </p>
                 </div>
-              )
-            })}
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <a
+                    href={`/verify/${encodeURIComponent(item.reference_no)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Cek QR
+                  </a>
+                  <button
+                    type="button"
+                    disabled={printingId === item.id}
+                    onClick={() => handlePrintJpg(item)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    {printingId === item.id ? 'Memproses...' : 'Cetak JPG'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePayment(item.id, item.reference_no)}
+                    className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
