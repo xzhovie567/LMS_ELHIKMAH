@@ -4,6 +4,16 @@ import { useEffect, useState, useCallback } from 'react'
 import { downloadReceiptJpg } from '@/utils/receiptJpg'
 import { Wallet, Download, Trash2, Plus, Loader2, CheckCircle2, ExternalLink } from 'lucide-react'
 
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+
+const REST_HEADERS = {
+  apikey: SUPABASE_ANON_KEY,
+  Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+  'Content-Type': 'application/json',
+  Prefer: 'return=representation',
+}
+
 interface StudentOption {
   id: string
   full_name: string | null
@@ -47,20 +57,30 @@ export default function PaymentTab() {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const res = await fetch('/api/admin/payments', { cache: 'no-store' })
-      const json = await res.json()
-      if (res.ok) {
-        const userList: StudentOption[] = json.students || []
-        setStudents(userList)
-        setSelectedUserId((prev) => prev || (userList[0]?.id ?? ''))
+      const [uRes, pRes] = await Promise.all([
+        fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,email&order=full_name.asc`, {
+          headers: REST_HEADERS,
+          cache: 'no-store',
+        }),
+        fetch(`${SUPABASE_URL}/rest/v1/payments?select=*&order=created_at.desc`, {
+          headers: REST_HEADERS,
+          cache: 'no-store',
+        }),
+      ])
 
-        const nameMap = new Map(userList.map((u) => [u.id, u.full_name]))
-        const enriched: PaymentRecord[] = (json.payments || []).map((p: PaymentRecord) => ({
+      const userList: StudentOption[] = uRes.ok ? await uRes.json() : []
+      const payList: PaymentRecord[] = pRes.ok ? await pRes.json() : []
+
+      setStudents(userList)
+      setSelectedUserId((prev) => prev || (userList[0]?.id ?? ''))
+
+      const nameMap = new Map(userList.map((u) => [u.id, u.full_name]))
+      setPayments(
+        payList.map((p) => ({
           ...p,
           student_name: nameMap.get(p.user_id) || 'Siswa El-Hikmah',
         }))
-        setPayments(enriched)
-      }
+      )
     } finally {
       setLoading(false)
     }
@@ -77,31 +97,30 @@ export default function PaymentTab() {
 
     try {
       const refNo = generateReferenceNo()
-      const res = await fetch('/api/admin/payments', {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/payments`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: REST_HEADERS,
         body: JSON.stringify({
-          action: 'create',
-          payload: {
-            reference_no: refNo,
-            user_id: selectedUserId,
-            payment_type: paymentType.trim().toUpperCase() || 'PEMBAYARAN BULANAN',
-            period_label: periodLabel.trim(),
-            amount: Number(amount) || 0,
-            status: 'verified',
-            paid_at: new Date(paidDate).toISOString(),
-          },
+          reference_no: refNo,
+          user_id: selectedUserId,
+          payment_type: paymentType.trim().toUpperCase() || 'PEMBAYARAN BULANAN',
+          period_label: periodLabel.trim(),
+          amount: Number(amount) || 0,
+          status: 'verified',
+          paid_at: new Date(paidDate).toISOString(),
         }),
       })
-      const json = await res.json()
+
+      const data = await res.json()
       if (!res.ok) {
-        alert('Gagal menyimpan pembayaran: ' + (json.error || 'Server error'))
+        alert('Gagal menyimpan pembayaran: ' + (data?.message || res.statusText))
       } else {
+        const created = Array.isArray(data) ? data[0] : data
         const studentName = students.find((s) => s.id === selectedUserId)?.full_name || 'Siswa El-Hikmah'
-        setPayments((prev) => [{ ...json.data, student_name: studentName }, ...prev])
+        setPayments((prev) => [{ ...created, student_name: studentName }, ...prev])
       }
     } catch (err: any) {
-      alert('Gagal menghubungi server: ' + (err?.message || 'Unknown error'))
+      alert('Gagal koneksi ke database: ' + (err?.message || 'Unknown error'))
     } finally {
       setSaving(false)
     }
@@ -126,16 +145,14 @@ export default function PaymentTab() {
 
   const handleDeletePayment = async (id: string, refNo: string) => {
     if (!confirm(`Hapus transaksi ${refNo}?`)) return
-    const res = await fetch('/api/admin/payments', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'delete', id }),
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/payments?id=eq.${id}`, {
+      method: 'DELETE',
+      headers: REST_HEADERS,
     })
     if (res.ok) {
       setPayments((prev) => prev.filter((p) => p.id !== id))
     } else {
-      const json = await res.json()
-      alert('Gagal menghapus transaksi: ' + (json.error || 'Error'))
+      alert('Gagal menghapus transaksi.')
     }
   }
 
