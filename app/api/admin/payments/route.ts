@@ -1,15 +1,35 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 
+function getAdminClient() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  )
+}
+
+export async function GET() {
+  try {
+    const supabaseAdmin = getAdminClient()
+    const [{ data: usersData, error: uErr }, { data: payData, error: pErr }] = await Promise.all([
+      supabaseAdmin.from('profiles').select('id, full_name, email').order('full_name', { ascending: true }),
+      supabaseAdmin.from('payments').select('*').order('created_at', { ascending: false }),
+    ])
+
+    if (uErr) return NextResponse.json({ error: uErr.message }, { status: 400 })
+    if (pErr) return NextResponse.json({ error: pErr.message }, { status: 400 })
+
+    return NextResponse.json({ students: usersData || [], payments: payData || [] })
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || 'Server error' }, { status: 500 })
+  }
+}
+
 export async function POST(req: Request) {
   try {
     const body = await req.json()
     const { action, payload, id } = body
-
-    const supabaseAdmin = createClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!
-    )
+    const supabaseAdmin = getAdminClient()
 
     if (action === 'create') {
       const { data, error } = await supabaseAdmin
