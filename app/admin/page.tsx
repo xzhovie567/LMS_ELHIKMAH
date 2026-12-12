@@ -9,30 +9,25 @@ import * as XLSX from 'xlsx'
 import { createClient } from '@/utils/supabase/client'
 import AccountManagerTab from '@/components/admin/AccountManagerTab'
 import CreateCourseTab from '@/components/admin/CreateCourseTab'
+import PaymentTab from '@/components/admin/PaymentTab'
 import { QuizPanel, TaskPanel } from '@/components/admin/QuizAndTaskPanels'
 import {
   ArrowLeft,
   Plus,
   FileSpreadsheet,
   BookOpen,
-  Video,
-  Globe,
   Loader2,
   Trash2,
   HelpCircle,
   Pencil,
-  ExternalLink,
-  Award,
   Lock,
   Unlock,
   ClipboardList,
-  CheckCircle2,
   Layers,
   ShieldCheck,
-  Sparkles,
-  Clock,
   BarChart3,
   UserCog,
+  Wallet,
 } from 'lucide-react'
 
 interface Course {
@@ -105,7 +100,7 @@ export default function AdminTeacherPage() {
   const [togglingCert, setTogglingCert] = useState(false)
 
   const [adminTab, setAdminTab] = useState<
-    'bab' | 'form_materi' | 'akses_siswa' | 'buat_kelas' | 'rekap_semua_siswa' | 'kelola_pengajar'
+    'bab' | 'form_materi' | 'akses_siswa' | 'buat_kelas' | 'rekap_semua_siswa' | 'kelola_pengajar' | 'pembayaran'
   >('bab')
 
   // Form Materi
@@ -525,7 +520,7 @@ export default function AdminTeacherPage() {
                 )}
               </div>
               <p className="text-xs text-slate-500 truncate">
-                Kelola Bab, Progres Belajar Siswa, Akses Kelas &amp; Pengaturan Akun
+                Kelola Bab, Progres Belajar Siswa, Akses Kelas, Pembayaran &amp; Pengaturan Akun
               </p>
             </div>
           </div>
@@ -566,7 +561,7 @@ export default function AdminTeacherPage() {
             </select>
           </div>
 
-          <div className={`grid grid-cols-2 ${userRole === 'admin' ? 'sm:grid-cols-6' : 'sm:grid-cols-5'} gap-2 pt-3 border-t border-slate-100`}>
+          <div className={`grid grid-cols-2 ${userRole === 'admin' ? 'sm:grid-cols-7' : 'sm:grid-cols-5'} gap-2 pt-3 border-t border-slate-100`}>
             <button type="button" onClick={() => setAdminTab('bab')} className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-bold border transition ${adminTab === 'bab' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
               <Layers className="w-4 h-4 shrink-0" /> Daftar Bab ({lessons.length})
             </button>
@@ -587,8 +582,15 @@ export default function AdminTeacherPage() {
                 <UserCog className="w-4 h-4 shrink-0" /> Pengaturan Akun
               </button>
             )}
+            {userRole === 'admin' && (
+              <button type="button" onClick={() => setAdminTab('pembayaran')} className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-bold border transition ${adminTab === 'pembayaran' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-emerald-50/70 text-emerald-900 border-emerald-200'}`}>
+                <Wallet className="w-4 h-4 shrink-0" /> Pembayaran
+              </button>
+            )}
           </div>
         </div>
+
+        {adminTab === 'pembayaran' && userRole === 'admin' && <PaymentTab />}
 
         {adminTab === 'kelola_pengajar' && userRole === 'admin' && <AccountManagerTab currentUserId={userId} />}
 
