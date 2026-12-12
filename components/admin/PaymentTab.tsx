@@ -48,21 +48,31 @@ export default function PaymentTab() {
 
   const loadData = useCallback(async () => {
     setLoading(true)
-    const [{ data: usersData }, { data: payData }] = await Promise.all([
-      supabase.from('profiles').select('id, full_name, email').order('full_name', { ascending: true }),
-      supabase
-        .from('payments')
-        .select('*, profiles(full_name)')
-        .order('created_at', { ascending: false }),
-    ])
+    try {
+      const [{ data: usersData }, { data: payData, error: payErr }] = await Promise.all([
+        supabase.from('profiles').select('id, full_name, email').order('full_name', { ascending: true }),
+        supabase.from('payments').select('*').order('created_at', { ascending: false }),
+      ])
 
-    const userList = (usersData as StudentOption[]) || []
-    setStudents(userList)
-    if (userList.length > 0 && !selectedUserId) {
-      setSelectedUserId(userList[0].id)
+      if (payErr) {
+        console.error('Error load payments:', payErr)
+      }
+
+      const userList = (usersData as StudentOption[]) || []
+      setStudents(userList)
+      if (userList.length > 0 && !selectedUserId) {
+        setSelectedUserId(userList[0].id)
+      }
+
+      const nameMap = new Map(userList.map((u) => [u.id, u.full_name]))
+      const enriched = ((payData as PaymentRecord[]) || []).map((p) => ({
+        ...p,
+        profiles: { full_name: nameMap.get(p.user_id) || 'Siswa El-Hikmah' },
+      }))
+      setPayments(enriched)
+    } finally {
+      setLoading(false)
     }
-    setPayments((payData as PaymentRecord[]) || [])
-    setLoading(false)
   }, [selectedUserId, supabase])
 
   useEffect(() => {
@@ -74,38 +84,52 @@ export default function PaymentTab() {
     if (!selectedUserId || !periodLabel.trim()) return
     setSaving(true)
 
-    const refNo = generateReferenceNo()
-    const { error } = await supabase.from('payments').insert({
-      reference_no: refNo,
-      user_id: selectedUserId,
-      payment_type: paymentType.trim().toUpperCase() || 'PEMBAYARAN BULANAN',
-      period_label: periodLabel.trim(),
-      amount: Number(amount) || 0,
-      status: 'verified',
-      paid_at: new Date(paidDate).toISOString(),
-    })
+    try {
+      const refNo = generateReferenceNo()
+      const insertPromise = supabase.from('payments').insert({
+        reference_no: refNo,
+        user_id: selectedUserId,
+        payment_type: paymentType.trim().toUpperCase() || 'PEMBAYARAN BULANAN',
+        period_label: periodLabel.trim(),
+        amount: Number(amount) || 0,
+        status: 'verified',
+        paid_at: new Date(paidDate).toISOString(),
+      })
 
-    if (!error) {
-      await loadData()
-    } else {
-      alert('Gagal menyimpan pembayaran: ' + error.message)
+      const timeoutPromise = new Promise<{ error: { message: string } }>((resolve) =>
+        setTimeout(() => resolve({ error: { message: 'Koneksi ke Supabase timeout (silakan refresh F5 halaman ini).' } }), 8000)
+      )
+
+      const { error } = await Promise.race([insertPromise, timeoutPromise])
+
+      if (error) {
+        alert('Gagal menyimpan pembayaran: ' + error.message)
+      } else {
+        await loadData()
+      }
+    } catch (err: any) {
+      alert('Terjadi kesalahan: ' + (err?.message || 'Unknown error'))
+    } finally {
+      setSaving(false)
     }
-    setSaving(false)
   }
 
   const handlePrintJpg = async (item: PaymentRecord) => {
     setPrintingId(item.id)
-    const prof = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles
-    await downloadReceiptJpg({
-      reference_no: item.reference_no,
-      student_name: prof?.full_name || 'Siswa El-Hikmah',
-      payment_type: item.payment_type,
-      period_label: item.period_label,
-      paid_at: item.paid_at,
-      amount: item.amount,
-      status: item.status,
-    })
-    setPrintingId(null)
+    try {
+      const prof = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles
+      await downloadReceiptJpg({
+        reference_no: item.reference_no,
+        student_name: prof?.full_name || 'Siswa El-Hikmah',
+        payment_type: item.payment_type,
+        period_label: item.period_label,
+        paid_at: item.paid_at,
+        amount: item.amount,
+        status: item.status,
+      })
+    } finally {
+      setPrintingId(null)
+    }
   }
 
   const handleDeletePayment = async (id: string, refNo: string) => {
@@ -129,7 +153,6 @@ export default function PaymentTab() {
 
   return (
     <div className="space-y-6">
-      {/* FORM INPUT PEMBAYARAN BARU */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
         <div>
           <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
@@ -220,7 +243,6 @@ export default function PaymentTab() {
         </form>
       </div>
 
-      {/* DAFTAR RIWAYAT PEMBAYARAN & TOMBOL CETAK JPG */}
       <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-3">
         <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
           Riwayat Transaksi Terverifikasi ({payments.length})
@@ -265,7 +287,6 @@ export default function PaymentTab() {
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold"
-                      title="Lihat Halaman Verifikasi QR"
                     >
                       <ExternalLink className="w-3.5 h-3.5" /> Cek QR
                     </a>
@@ -282,7 +303,6 @@ export default function PaymentTab() {
                       type="button"
                       onClick={() => handleDeletePayment(item.id, item.reference_no)}
                       className="p-2 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50"
-                      title="Hapus Transaksi"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
