@@ -49,14 +49,10 @@ export default function PaymentTab() {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const [{ data: usersData }, { data: payData, error: payErr }] = await Promise.all([
+      const [{ data: usersData }, { data: payData }] = await Promise.all([
         supabase.from('profiles').select('id, full_name, email').order('full_name', { ascending: true }),
         supabase.from('payments').select('*').order('created_at', { ascending: false }),
       ])
-
-      if (payErr) {
-        console.error('Error load payments:', payErr)
-      }
 
       const userList = (usersData as StudentOption[]) || []
       setStudents(userList)
@@ -86,29 +82,30 @@ export default function PaymentTab() {
 
     try {
       const refNo = generateReferenceNo()
-      const insertPromise = supabase.from('payments').insert({
-        reference_no: refNo,
-        user_id: selectedUserId,
-        payment_type: paymentType.trim().toUpperCase() || 'PEMBAYARAN BULANAN',
-        period_label: periodLabel.trim(),
-        amount: Number(amount) || 0,
-        status: 'verified',
-        paid_at: new Date(paidDate).toISOString(),
+      const res = await fetch('/api/admin/payments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create',
+          payload: {
+            reference_no: refNo,
+            user_id: selectedUserId,
+            payment_type: paymentType.trim().toUpperCase() || 'PEMBAYARAN BULANAN',
+            period_label: periodLabel.trim(),
+            amount: Number(amount) || 0,
+            status: 'verified',
+            paid_at: new Date(paidDate).toISOString(),
+          },
+        }),
       })
-
-      const timeoutPromise = new Promise<{ error: { message: string } }>((resolve) =>
-        setTimeout(() => resolve({ error: { message: 'Koneksi ke Supabase timeout (silakan refresh F5 halaman ini).' } }), 8000)
-      )
-
-      const { error } = await Promise.race([insertPromise, timeoutPromise])
-
-      if (error) {
-        alert('Gagal menyimpan pembayaran: ' + error.message)
+      const json = await res.json()
+      if (!res.ok) {
+        alert('Gagal menyimpan pembayaran: ' + (json.error || 'Server error'))
       } else {
         await loadData()
       }
     } catch (err: any) {
-      alert('Terjadi kesalahan: ' + (err?.message || 'Unknown error'))
+      alert('Gagal menghubungi server: ' + (err?.message || 'Unknown error'))
     } finally {
       setSaving(false)
     }
@@ -134,11 +131,16 @@ export default function PaymentTab() {
 
   const handleDeletePayment = async (id: string, refNo: string) => {
     if (!confirm(`Hapus transaksi ${refNo}?`)) return
-    const { error } = await supabase.from('payments').delete().eq('id', id)
-    if (!error) {
+    const res = await fetch('/api/admin/payments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete', id }),
+    })
+    if (res.ok) {
       setPayments((prev) => prev.filter((p) => p.id !== id))
     } else {
-      alert('Gagal menghapus transaksi: ' + error.message)
+      const json = await res.json()
+      alert('Gagal menghapus transaksi: ' + (json.error || 'Error'))
     }
   }
 
