@@ -295,7 +295,7 @@ export default function PaymentTab() {
 
                 <div className="flex items-center gap-1.5 shrink-0">
                   <a
-                    href={`/verify/${encodeURIComponent(item.reference_no)}`}
+                    href={`/verify-payment/${encodeURIComponent(item.reference_no)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold"
