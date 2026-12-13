@@ -106,7 +106,7 @@ export async function downloadReceiptJpg(data: ReceiptData) {
   ctx.fillText(formattedAmount, width - 110, 774)
 
   // Muat QR Code verifikasi
-  const verifyUrl = `${window.location.origin}/verify/${encodeURIComponent(data.reference_no)}`
+  const verifyUrl = `${window.location.origin}/verify-payment/${encodeURIComponent(data.reference_no)}`
   const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(verifyUrl)}`
 
   try {
