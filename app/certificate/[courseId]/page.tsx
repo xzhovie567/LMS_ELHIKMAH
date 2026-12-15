@@ -49,14 +49,6 @@ function OrnateCertificateFrame({ patternId }: { patternId: string }) {
       xmlns="http://www.w3.org/2000/svg"
     >
       <defs>
-        {/* Warm Ivory Parchment Radial Gradient */}
-        <radialGradient id={`${patternId}-bg`} cx="50%" cy="50%" r="70%">
-          <stop offset="0%" stopColor="#FFFDF8" />
-          <stop offset="70%" stopColor="#FAF6EA" />
-          <stop offset="100%" stopColor="#F2EAD5" />
-        </radialGradient>
-
-        {/* Metallic Gold Gradient */}
         <linearGradient id={`${patternId}-gold`} x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#B8860B" />
           <stop offset="30%" stopColor="#E6C25A" />
@@ -65,14 +57,12 @@ function OrnateCertificateFrame({ patternId }: { patternId: string }) {
           <stop offset="100%" stopColor="#8B6508" />
         </linearGradient>
 
-        {/* Deep Emerald Green Gradient */}
         <linearGradient id={`${patternId}-emerald`} x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor="#0D4A2E" />
           <stop offset="50%" stopColor="#166534" />
           <stop offset="100%" stopColor="#0D4A2E" />
         </linearGradient>
 
-        {/* Classical Guilloche / Lattice Border Pattern */}
         <pattern id={`${patternId}-guilloche`} x="0" y="0" width="24" height="24" patternUnits="userSpaceOnUse">
           <path
             d="M0 12 Q6 0 12 12 T24 12 M0 12 Q6 24 12 12 T24 12"
@@ -83,17 +73,10 @@ function OrnateCertificateFrame({ patternId }: { patternId: string }) {
           />
           <circle cx="12" cy="12" r="2.2" fill="none" stroke="#FDE68A" strokeWidth="0.8" strokeOpacity="0.7" />
         </pattern>
-
-        {/* Subtle Center Watermark Guilloche */}
-        <pattern id={`${patternId}-watermark`} x="0" y="0" width="60" height="60" patternUnits="userSpaceOnUse">
-          <circle cx="30" cy="30" r="26" fill="none" stroke="#C5A059" strokeWidth="0.45" strokeOpacity="0.18" />
-          <circle cx="30" cy="30" r="18" fill="none" stroke="#166534" strokeWidth="0.35" strokeOpacity="0.12" />
-        </pattern>
       </defs>
 
-      {/* Parchment Base */}
-      <rect x="0" y="0" width="1122" height="794" fill={`url(#${patternId}-bg)`} />
-      <rect x="44" y="44" width="1034" height="706" fill={`url(#${patternId}-watermark)`} />
+      {/* Pure White Paper Base */}
+      <rect x="0" y="0" width="1122" height="794" fill="#FFFFFF" />
 
       {/* Outer Gold Trim */}
       <rect
@@ -108,88 +91,85 @@ function OrnateCertificateFrame({ patternId }: { patternId: string }) {
 
       {/* Wide Ornate Emerald Frame Band */}
       <rect
-        x="26"
-        y="26"
-        width="1070"
-        height="742"
+        x="25"
+        y="25"
+        width="1072"
+        height="744"
         fill="none"
         stroke={`url(#${patternId}-emerald)`}
-        strokeWidth="22"
+        strokeWidth="20"
       />
-      {/* Guilloche Overlay inside Emerald Frame Band */}
       <rect
-        x="26"
-        y="26"
-        width="1070"
-        height="742"
+        x="25"
+        y="25"
+        width="1072"
+        height="744"
         fill="none"
         stroke={`url(#${patternId}-guilloche)`}
-        strokeWidth="20"
+        strokeWidth="18"
       />
 
       {/* Inner Double Gold Filigree Frames */}
       <rect
-        x="38"
-        y="38"
-        width="1046"
-        height="718"
+        x="36"
+        y="36"
+        width="1050"
+        height="722"
         fill="none"
         stroke={`url(#${patternId}-gold)`}
-        strokeWidth="3"
+        strokeWidth="2.8"
       />
       <rect
-        x="45"
-        y="45"
-        width="1032"
-        height="704"
+        x="43"
+        y="43"
+        width="1036"
+        height="708"
         fill="none"
         stroke="#0F5132"
         strokeWidth="1.2"
         strokeOpacity="0.7"
       />
       <rect
-        x="50"
-        y="50"
-        width="1022"
-        height="694"
+        x="48"
+        y="48"
+        width="1026"
+        height="698"
         fill="none"
         stroke={`url(#${patternId}-gold)`}
-        strokeWidth="1.5"
+        strokeWidth="1.4"
       />
 
-      {/* Elaborate Classical Scrollwork Corners */}
+      {/* Classical Scrollwork Corners */}
       {[
-        'translate(46, 46)',
-        'translate(1076, 46) scale(-1, 1)',
-        'translate(46, 748) scale(1, -1)',
-        'translate(1076, 748) scale(-1, -1)',
+        'translate(44, 44)',
+        'translate(1078, 44) scale(-1, 1)',
+        'translate(44, 750) scale(1, -1)',
+        'translate(1078, 750) scale(-1, -1)',
       ].map((transform, i) => (
         <g key={i} transform={transform}>
-          {/* Corner Shield Background */}
           <path
-            d="M0,0 L105,0 C82,12 68,26 58,46 C44,30 28,22 0,20 Z"
+            d="M0,0 L72,0 C56,9 46,19 39,33 C30,22 19,16 0,14 Z"
             fill="#0F5132"
             stroke={`url(#${patternId}-gold)`}
-            strokeWidth="2"
+            strokeWidth="1.8"
           />
           <path
-            d="M0,0 L0,105 C12,82 26,68 46,58 C30,44 22,28 20,0 Z"
+            d="M0,0 L0,72 C9,56 19,46 33,39 C22,30 16,19 14,0 Z"
             fill="#0F5132"
             stroke={`url(#${patternId}-gold)`}
-            strokeWidth="2"
+            strokeWidth="1.8"
           />
-          {/* Gold Flourish Curves */}
           <path
-            d="M8,8 C42,8 65,24 88,6 M8,8 C8,42 24,65 6,88 M14,14 C48,22 62,48 54,68 C38,60 22,46 14,14 Z"
+            d="M6,6 C29,6 45,17 60,4 M6,6 C6,29 17,45 4,60 M10,10 C33,16 43,33 37,47 C26,41 16,32 10,10 Z"
             fill="none"
             stroke={`url(#${patternId}-gold)`}
-            strokeWidth="2.2"
+            strokeWidth="1.9"
             strokeLinecap="round"
           />
-          <circle cx="24" cy="24" r="6" fill={`url(#${patternId}-gold)`} />
-          <circle cx="24" cy="24" r="2.5" fill="#0F5132" />
-          <circle cx="52" cy="14" r="3" fill={`url(#${patternId}-gold)`} />
-          <circle cx="14" cy="52" r="3" fill={`url(#${patternId}-gold)`} />
+          <circle cx="17" cy="17" r="4.8" fill={`url(#${patternId}-gold)`} />
+          <circle cx="17" cy="17" r="2" fill="#0F5132" />
+          <circle cx="36" cy="10" r="2.3" fill={`url(#${patternId}-gold)`} />
+          <circle cx="10" cy="36" r="2.3" fill={`url(#${patternId}-gold)`} />
         </g>
       ))}
     </svg>
@@ -365,6 +345,7 @@ export default function CertificatePage({
     year: 'numeric',
   })
   const formattedStudentName = formatTitleCase(cert.student_name)
+  const isDenseTranscript = transcript.length > 10
 
   return (
     <div className="min-h-screen bg-slate-200 py-6 px-4 print:bg-white print:p-0 print:min-h-0">
@@ -397,7 +378,7 @@ export default function CertificatePage({
         }
       `}</style>
 
-      {/* Top Action Bar (Hidden when printing/saving PDF) */}
+      {/* Top Action Bar */}
       <div className="max-w-[297mm] mx-auto mb-5 flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl shadow-sm print:hidden">
         <Link
           href={`/courses/${courseId}`}
@@ -424,23 +405,23 @@ export default function CertificatePage({
       {/* Container for Both A4 Landscape Pages */}
       <div className="overflow-x-auto pb-6 space-y-8 print:overflow-visible print:pb-0 print:space-y-0">
         {/* ==================== PAGE 1: CERTIFICATE OF COMPLETION ==================== */}
-        <div className="cert-page-sheet w-[297mm] h-[210mm] mx-auto shadow-2xl relative overflow-hidden box-border print:shadow-none print:m-0">
+        <div className="cert-page-sheet w-[297mm] h-[210mm] mx-auto bg-white shadow-2xl relative overflow-hidden box-border print:shadow-none print:m-0">
           <OrnateCertificateFrame patternId="cert-p1" />
 
-          <div className="relative z-10 w-full h-full px-16 py-12 flex flex-col justify-between">
+          <div className="relative z-10 w-full h-full px-28 py-16 flex flex-col justify-between">
             {/* Header with Logo */}
-            <div className="text-center border-b border-amber-600/30 pb-3">
-              <div className="flex justify-center mb-1.5">
+            <div className="text-center border-b border-amber-600/30 pb-2.5">
+              <div className="flex justify-center mb-1">
                 <img
                   src="/logo.webp"
                   alt="LKP El Hikmah Logo"
-                  className="h-16 w-auto object-contain drop-shadow-sm"
+                  className="h-14 w-auto object-contain"
                 />
               </div>
               <p className="text-xs font-bold tracking-[0.24em] uppercase text-emerald-900">
                 LKP. El Hikmah Education Center
               </p>
-              <h1 className="text-[32px] leading-tight font-serif font-bold tracking-wider text-emerald-950 mt-0.5">
+              <h1 className="text-[30px] leading-tight font-serif font-bold tracking-wider text-emerald-950 mt-0.5">
                 CERTIFICATE OF COMPLETION
               </h1>
               <p className="text-xs font-mono text-slate-600 mt-0.5">
@@ -453,7 +434,7 @@ export default function CertificatePage({
               <p className="text-sm italic font-serif text-slate-700">
                 This is proudly presented to:
               </p>
-              <h2 className="text-[42px] leading-tight font-serif font-bold text-emerald-950 underline decoration-amber-500 decoration-2 underline-offset-8 px-6">
+              <h2 className="text-[40px] leading-tight font-serif font-bold text-emerald-950 underline decoration-amber-500 decoration-2 underline-offset-8 px-6">
                 {formattedStudentName}
               </h2>
               <p className="text-sm text-slate-700 max-w-2xl mx-auto pt-1 leading-relaxed">
@@ -463,21 +444,21 @@ export default function CertificatePage({
                 “{cert.course_title}”
               </p>
               <div className="pt-0.5">
-                <span className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-emerald-900/10 border border-emerald-800/30 text-emerald-900 text-xs font-bold">
+                <span className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
                   <ShieldCheck className="w-4 h-4 text-emerald-800" />
                   Successfully Passed with Final Score: {cert.average_score} / 100 — {getGradeLabel(cert.average_score)}
                 </span>
               </div>
             </div>
 
-            {/* Footer: Left Verification QR | Right Managing Director Signature & Stamp */}
+            {/* Footer: Left Verification QR | Right Managing Director Signature & Large Stamp */}
             <div className="pt-2 border-t border-amber-600/30 flex items-end justify-between gap-6">
               {/* Left: Digital Verification */}
-              <div className="flex items-center gap-3 text-left max-w-sm pb-1">
+              <div className="flex items-center gap-3 text-left max-w-sm">
                 <img
                   src={qrImageUrl}
                   alt="Digital Verification QR Code"
-                  className="w-20 h-20 border-2 border-amber-600/40 p-1 rounded-lg bg-white shrink-0 shadow-sm"
+                  className="w-20 h-20 border-2 border-amber-600/40 p-1 rounded-lg bg-white shrink-0"
                 />
                 <div className="text-[11px] text-slate-600 space-y-0.5">
                   <p className="font-bold text-emerald-950 text-xs">Digital Verification</p>
@@ -488,14 +469,13 @@ export default function CertificatePage({
                 </div>
               </div>
 
-              {/* Right: Large Signature & Overlapping Official Stamp Touching Name */}
+              {/* Right: Signature + Larger Stamp */}
               <div className="text-center min-w-[290px]">
                 <p className="text-xs text-slate-700">Issued on {formattedDate}</p>
                 <p className="text-xs font-bold text-emerald-950 mt-0.5">
                   Managing Director
                 </p>
 
-                {/* Signature + Overlapping Stamp Reaching Down to Name */}
                 <div className="relative h-24 flex items-center justify-center -mb-3 mt-0.5">
                   <img
                     src="/ttd.png"
@@ -505,7 +485,7 @@ export default function CertificatePage({
                   <img
                     src="/stempel.png"
                     alt="Official Institution Stamp"
-                    className="h-28 w-28 object-contain absolute left-5 -top-1 z-20 opacity-95 pointer-events-none mix-blend-multiply"
+                    className="h-36 w-36 object-contain absolute left-1 -top-4 z-20 opacity-95 pointer-events-none mix-blend-multiply"
                   />
                 </div>
 
@@ -523,23 +503,23 @@ export default function CertificatePage({
         </div>
 
         {/* ==================== PAGE 2: COURSE MATERIALS & TRANSCRIPT ==================== */}
-        <div className="cert-page-sheet w-[297mm] h-[210mm] mx-auto shadow-2xl relative overflow-hidden box-border print:shadow-none print:m-0">
+        <div className="cert-page-sheet w-[297mm] h-[210mm] mx-auto bg-white shadow-2xl relative overflow-hidden box-border print:shadow-none print:m-0">
           <OrnateCertificateFrame patternId="cert-p2" />
 
-          <div className="relative z-10 w-full h-full px-16 py-12 flex flex-col justify-between">
+          <div className="relative z-10 w-full h-full px-28 py-16 flex flex-col justify-between">
             {/* Page 2 Header */}
-            <div className="flex items-center justify-between border-b border-amber-600/30 pb-3">
+            <div className="flex items-center justify-between border-b border-amber-600/30 pb-2.5">
               <div className="flex items-center gap-3">
                 <img
                   src="/logo.webp"
                   alt="LKP El Hikmah Logo"
-                  className="h-12 w-auto object-contain"
+                  className="h-11 w-auto object-contain"
                 />
                 <div>
-                  <p className="text-[11px] font-bold tracking-[0.18em] uppercase text-emerald-900">
+                  <p className="text-[10px] font-bold tracking-[0.18em] uppercase text-emerald-900">
                     LKP. El Hikmah Education Center
                   </p>
-                  <h2 className="text-xl font-serif font-bold text-emerald-950">
+                  <h2 className="text-lg font-serif font-bold text-emerald-950">
                     COURSE MATERIALS &amp; COMPETENCY TRANSCRIPT
                   </h2>
                 </div>
@@ -560,22 +540,22 @@ export default function CertificatePage({
 
             {/* Curriculum & Assessment Table */}
             <div className="my-auto py-2">
-              <table className="w-full border-collapse text-xs bg-white/90 shadow-sm">
+              <table className={`w-full border-collapse bg-white ${isDenseTranscript ? 'text-[11px]' : 'text-xs'}`}>
                 <thead>
                   <tr className="bg-emerald-900 text-white">
-                    <th className="py-2.5 px-3 text-center font-bold uppercase tracking-wider w-14 border border-emerald-900">
+                    <th className={`${isDenseTranscript ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-12 border border-emerald-900`}>
                       No
                     </th>
-                    <th className="py-2.5 px-4 text-left font-bold uppercase tracking-wider border border-emerald-900">
+                    <th className={`${isDenseTranscript ? 'py-1.5' : 'py-2'} px-4 text-left font-bold uppercase tracking-wider border border-emerald-900`}>
                       Course Module / Learning Material
                     </th>
-                    <th className="py-2.5 px-4 text-center font-bold uppercase tracking-wider w-32 border border-emerald-900">
-                      Assessment Score
+                    <th className={`${isDenseTranscript ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-28 border border-emerald-900`}>
+                      Score
                     </th>
-                    <th className="py-2.5 px-4 text-center font-bold uppercase tracking-wider w-36 border border-emerald-900">
+                    <th className={`${isDenseTranscript ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-32 border border-emerald-900`}>
                       Predicate
                     </th>
-                    <th className="py-2.5 px-4 text-center font-bold uppercase tracking-wider w-32 border border-emerald-900">
+                    <th className={`${isDenseTranscript ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-28 border border-emerald-900`}>
                       Status
                     </th>
                   </tr>
@@ -584,21 +564,21 @@ export default function CertificatePage({
                   {transcript.map((item, idx) => (
                     <tr
                       key={item.id}
-                      className={idx % 2 === 0 ? 'bg-white/95' : 'bg-amber-50/40'}
+                      className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}
                     >
-                      <td className="py-2 px-3 text-center font-semibold text-slate-700 border border-amber-700/25">
+                      <td className={`${isDenseTranscript ? 'py-1' : 'py-1.5'} px-3 text-center font-semibold text-slate-700 border border-slate-200`}>
                         {idx + 1}
                       </td>
-                      <td className="py-2 px-4 font-medium text-slate-900 border border-amber-700/25">
+                      <td className={`${isDenseTranscript ? 'py-1' : 'py-1.5'} px-4 font-medium text-slate-900 border border-slate-200`}>
                         {item.title}
                       </td>
-                      <td className="py-2 px-4 text-center font-bold text-slate-800 border border-amber-700/25">
+                      <td className={`${isDenseTranscript ? 'py-1' : 'py-1.5'} px-3 text-center font-bold text-slate-800 border border-slate-200`}>
                         {item.score} / 100
                       </td>
-                      <td className="py-2 px-4 text-center text-slate-700 border border-amber-700/25">
+                      <td className={`${isDenseTranscript ? 'py-1' : 'py-1.5'} px-3 text-center text-slate-700 border border-slate-200`}>
                         {getGradeLabel(item.score)}
                       </td>
-                      <td className="py-2 px-4 text-center border border-amber-700/25">
+                      <td className={`${isDenseTranscript ? 'py-1' : 'py-1.5'} px-3 text-center border border-slate-200`}>
                         <span className="inline-flex items-center gap-1 text-emerald-800 font-bold">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           COMPLETED
@@ -608,17 +588,17 @@ export default function CertificatePage({
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="bg-emerald-900/10 font-bold text-emerald-950">
-                    <td colSpan={2} className="py-2.5 px-4 text-right uppercase tracking-wide border border-amber-700/30">
+                  <tr className="bg-emerald-50 font-bold text-emerald-950">
+                    <td colSpan={2} className="py-2 px-4 text-right uppercase tracking-wide border border-emerald-200">
                       Final Cumulative Score &amp; Overall Predicate
                     </td>
-                    <td className="py-2.5 px-4 text-center text-emerald-900 text-sm border border-amber-700/30">
+                    <td className="py-2 px-3 text-center text-emerald-900 text-sm border border-emerald-200">
                       {cert.average_score} / 100
                     </td>
-                    <td className="py-2.5 px-4 text-center text-emerald-900 border border-amber-700/30">
+                    <td className="py-2 px-3 text-center text-emerald-900 border border-emerald-200">
                       {getGradeLabel(cert.average_score)}
                     </td>
-                    <td className="py-2.5 px-4 text-center text-emerald-900 border border-amber-700/30">
+                    <td className="py-2 px-3 text-center text-emerald-900 border border-emerald-200">
                       PASSED
                     </td>
                   </tr>
@@ -628,11 +608,11 @@ export default function CertificatePage({
 
             {/* Page 2 Footer */}
             <div className="pt-2 border-t border-amber-600/30 flex items-end justify-between gap-6">
-              <div className="text-[11px] text-slate-600 max-w-md space-y-1 pb-1">
+              <div className="text-[11px] text-slate-600 max-w-md space-y-0.5">
                 <p className="font-bold text-emerald-950">Grading Scale &amp; Authenticity Note:</p>
-                <p>
-                  90–100: A (Excellent) • 80–89: B (Very Good) • 70–79: C (Good). This transcript is an official attachment to Certificate No.{' '}
-                  <span className="font-mono font-semibold text-slate-900">{cert.certificate_number}</span> and can be verified online at{' '}
+                <p className="leading-snug">
+                  90–100: A (Excellent) • 80–89: B (Very Good) • 70–79: C (Good). Official attachment to Certificate No.{' '}
+                  <span className="font-mono font-semibold text-slate-900">{cert.certificate_number}</span> • Verify at{' '}
                   <span className="font-mono text-emerald-800">{verifyUrl}</span>.
                 </p>
               </div>
@@ -652,7 +632,7 @@ export default function CertificatePage({
                   <img
                     src="/stempel.png"
                     alt="Official Institution Stamp"
-                    className="h-24 w-24 object-contain absolute left-7 -top-1 z-20 opacity-95 pointer-events-none mix-blend-multiply"
+                    className="h-32 w-32 object-contain absolute left-3 -top-4 z-20 opacity-95 pointer-events-none mix-blend-multiply"
                   />
                 </div>
 
