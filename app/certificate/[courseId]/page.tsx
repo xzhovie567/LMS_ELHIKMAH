@@ -517,7 +517,7 @@ export default function CertificatePage({
             <img
               src="/logo.webp"
               alt=""
-              className="w-[340px] h-[340px] object-contain opacity-[0.7]"
+              className="w-[340px] h-[340px] object-contain opacity-[0.5]"
             />
           </div>
 
