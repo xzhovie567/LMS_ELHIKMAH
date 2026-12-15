@@ -4,7 +4,7 @@ import { useEffect, useState, use } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
-import { ArrowLeft, Printer, ShieldCheck, Loader2, CheckCircle2, Columns2, Rows3, Sparkles } from 'lucide-react'
+import { ArrowLeft, Printer, ShieldCheck, Loader2, CheckCircle2, Columns2, Rows3, Sparkles, FlaskConical } from 'lucide-react'
 
 interface CertificateData {
   id: string
@@ -23,6 +23,27 @@ interface LessonTranscriptItem {
 }
 
 type ColumnLayoutMode = 'auto' | '1' | '2'
+
+const SAMPLE_13_MODULES: LessonTranscriptItem[] = Array.from({ length: 13 }, (_, i) => ({
+  id: `sample-${i + 1}`,
+  title: [
+    'Introduction & Interface Overview',
+    'Document Setup & Page Formatting',
+    'Typography, Styles & Paragraph Alignment',
+    'Working with Tables & Structured Data',
+    'Inserting Graphics, Shapes & SmartArt',
+    'Headers, Footers & Page Numbering',
+    'Section Breaks & Multi-Column Layouts',
+    'Automated Table of Contents & References',
+    'Citations, Footnotes & Bibliography',
+    'Mail Merge & Automated Document Batching',
+    'Document Review, Comments & Track Changes',
+    'Document Security, Protection & Export',
+    'Final Practical Project & Competency Evaluation',
+  ][i],
+  order_index: i + 1,
+  score: i % 3 === 0 ? 100 : i % 3 === 1 ? 95 : 90,
+}))
 
 function formatTitleCase(name: string): string {
   return name
@@ -77,10 +98,8 @@ function OrnateCertificateFrame({ patternId }: { patternId: string }) {
         </pattern>
       </defs>
 
-      {/* Pure White Paper Base */}
       <rect x="0" y="0" width="1122" height="794" fill="#FFFFFF" />
 
-      {/* Outer Gold Trim */}
       <rect
         x="12"
         y="12"
@@ -91,7 +110,6 @@ function OrnateCertificateFrame({ patternId }: { patternId: string }) {
         strokeWidth="3.5"
       />
 
-      {/* Wide Ornate Emerald Frame Band */}
       <rect
         x="25"
         y="25"
@@ -111,7 +129,6 @@ function OrnateCertificateFrame({ patternId }: { patternId: string }) {
         strokeWidth="18"
       />
 
-      {/* Inner Double Gold Filigree Frames */}
       <rect
         x="36"
         y="36"
@@ -141,7 +158,6 @@ function OrnateCertificateFrame({ patternId }: { patternId: string }) {
         strokeWidth="1.4"
       />
 
-      {/* Classical Scrollwork Corners */}
       {[
         'translate(44, 44)',
         'translate(1078, 44) scale(-1, 1)',
@@ -193,6 +209,7 @@ export default function CertificatePage({
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [originUrl, setOriginUrl] = useState('https://lms-elhikmah.vercel.app')
   const [columnMode, setColumnMode] = useState<ColumnLayoutMode>('auto')
+  const [simulate13Units, setSimulate13Units] = useState(false)
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -340,6 +357,7 @@ export default function CertificatePage({
     )
   }
 
+  const activeTranscript = simulate13Units ? SAMPLE_13_MODULES : transcript
   const verifyUrl = `${originUrl}/verify/${cert.certificate_number}`
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(verifyUrl)}`
   const formattedDate = new Date(cert.issued_at).toLocaleDateString('en-US', {
@@ -349,14 +367,13 @@ export default function CertificatePage({
   })
   const formattedStudentName = formatTitleCase(cert.student_name)
 
-  // Determine effective column count (Auto switches to 2 columns when > 12 modules)
   const useTwoColumns =
-    columnMode === '2' || (columnMode === 'auto' && transcript.length > 12)
+    columnMode === '2' || (columnMode === 'auto' && activeTranscript.length > 12)
 
-  const midPoint = Math.ceil(transcript.length / 2)
-  const leftColumnItems = transcript.slice(0, midPoint)
-  const rightColumnItems = transcript.slice(midPoint)
-  const isCompactSingleCol = !useTwoColumns && transcript.length > 9
+  const midPoint = Math.ceil(activeTranscript.length / 2)
+  const leftColumnItems = activeTranscript.slice(0, midPoint)
+  const rightColumnItems = activeTranscript.slice(midPoint)
+  const isCompactSingleCol = !useTwoColumns && activeTranscript.length > 9
 
   return (
     <div className="min-h-screen bg-slate-200 py-6 px-4 print:bg-white print:p-0 print:min-h-0">
@@ -399,9 +416,21 @@ export default function CertificatePage({
           Back to Course
         </Link>
 
-        {/* Layout Selector for Page 2 Transcript */}
+        {/* Layout Selector + 13-Unit Preview Simulator */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-500 mr-1">Tabel Hal. 2:</span>
+          <button
+            type="button"
+            onClick={() => setSimulate13Units((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+              simulate13Units
+                ? 'bg-amber-50 border-amber-400 text-amber-900 shadow-sm'
+                : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            {simulate13Units ? 'Mode Tes: 13 Bab (Aktif)' : 'Tes Simulasi 13 Bab'}
+          </button>
+
           <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
             <button
               type="button"
@@ -413,7 +442,7 @@ export default function CertificatePage({
               }`}
             >
               <Sparkles className="w-3.5 h-3.5" />
-              Auto ({transcript.length > 12 ? '2 Kolom' : '1 Kolom'})
+              Auto ({activeTranscript.length > 12 ? '2 Kolom' : '1 Kolom'})
             </button>
             <button
               type="button"
@@ -502,7 +531,6 @@ export default function CertificatePage({
 
             {/* Footer: Left Verification QR | Right Managing Director Signature & Large Stamp */}
             <div className="pt-2 border-t border-amber-600/30 flex items-end justify-between gap-6">
-              {/* Left: Digital Verification */}
               <div className="flex items-center gap-3 text-left max-w-sm">
                 <img
                   src={qrImageUrl}
@@ -518,7 +546,6 @@ export default function CertificatePage({
                 </div>
               </div>
 
-              {/* Right: Signature + Larger Stamp */}
               <div className="text-center min-w-[290px]">
                 <p className="text-xs text-slate-700">Issued on {formattedDate}</p>
                 <p className="text-xs font-bold text-emerald-950 mt-0.5">
@@ -591,7 +618,6 @@ export default function CertificatePage({
             <div className="my-auto py-2 space-y-2">
               {useTwoColumns ? (
                 <div className="grid grid-cols-2 gap-4 items-start">
-                  {/* Left Column Table */}
                   <div className="border border-emerald-900/30 rounded-sm overflow-hidden">
                     <table className="w-full text-[11px] bg-white">
                       <thead>
@@ -615,7 +641,6 @@ export default function CertificatePage({
                     </table>
                   </div>
 
-                  {/* Right Column Table */}
                   <div className="border border-emerald-900/30 rounded-sm overflow-hidden">
                     <table className="w-full text-[11px] bg-white">
                       <thead>
@@ -664,7 +689,7 @@ export default function CertificatePage({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
-                      {transcript.map((item, idx) => (
+                      {activeTranscript.map((item, idx) => (
                         <tr
                           key={item.id}
                           className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}
@@ -697,7 +722,7 @@ export default function CertificatePage({
               {/* Cumulative Final Score Summary Bar */}
               <div className="bg-emerald-50 border border-emerald-200 rounded-sm px-4 py-2 flex items-center justify-between text-xs font-bold text-emerald-950">
                 <span className="uppercase tracking-wide">
-                  Final Cumulative Score &amp; Overall Predicate ({transcript.length} Modules Completed)
+                  Final Cumulative Score &amp; Overall Predicate ({activeTranscript.length} Modules Completed)
                 </span>
                 <div className="flex items-center gap-6">
                   <span className="text-emerald-900 text-sm">{cert.average_score} / 100</span>
