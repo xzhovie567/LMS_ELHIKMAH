@@ -28,6 +28,8 @@ import {
   BarChart3,
   UserCog,
   Wallet,
+  Check,
+  X,
 } from 'lucide-react'
 
 interface Course {
@@ -98,6 +100,15 @@ export default function AdminTeacherPage() {
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
   const [togglingCert, setTogglingCert] = useState(false)
+
+  // Edit Nama Rombel / Kelas
+  const [isEditingCourse, setIsEditingCourse] = useState(false)
+  const [editCourseTitle, setEditCourseTitle] = useState('')
+  const [editCourseGroup, setEditCourseGroup] = useState('')
+  const [editCourseSubject, setEditCourseSubject] = useState('')
+  const [editCourseCode, setEditCourseCode] = useState('')
+  const [editCourseDesc, setEditCourseDesc] = useState('')
+  const [savingCourse, setSavingCourse] = useState(false)
 
   const [adminTab, setAdminTab] = useState<
     'bab' | 'form_materi' | 'akses_siswa' | 'buat_kelas' | 'rekap_semua_siswa' | 'kelola_pengajar' | 'pembayaran'
@@ -327,6 +338,44 @@ export default function AdminTeacherPage() {
     }
   }, [adminTab, selectedCourseId, lessons, students, loadClassStudentsSummary])
 
+  const startEditCourse = (course: Course) => {
+    setEditCourseTitle(course.title || '')
+    setEditCourseGroup(course.class_group || '')
+    setEditCourseSubject(course.subject || '')
+    setEditCourseCode(course.invite_code || '')
+    setEditCourseDesc(course.description || '')
+    setIsEditingCourse(true)
+  }
+
+  const handleUpdateCourse = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!selectedCourseId || !editCourseTitle.trim()) return
+    setSavingCourse(true)
+
+    const updatedPayload = {
+      title: editCourseTitle.trim(),
+      class_group: editCourseGroup.trim() || null,
+      subject: editCourseSubject.trim() || editCourseTitle.trim(),
+      invite_code: editCourseCode.trim().toUpperCase() || null,
+      description: editCourseDesc.trim() || null,
+    }
+
+    const { error } = await supabase
+      .from('courses')
+      .update(updatedPayload)
+      .eq('id', selectedCourseId)
+
+    if (error) {
+      alert('Gagal memperbarui nama kelas: ' + error.message)
+    } else {
+      setCourses((prev) =>
+        prev.map((c) => (c.id === selectedCourseId ? { ...c, ...updatedPayload } : c))
+      )
+      setIsEditingCourse(false)
+    }
+    setSavingCourse(false)
+  }
+
   const resetLessonForm = (nextOrder?: number) => {
     setEditingLessonId(null)
     setLessonTitle('')
@@ -543,23 +592,147 @@ export default function AdminTeacherPage() {
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
               {userRole === 'admin' ? 'Semua Kelas Terdaftar:' : 'Kelas Aktif Dikelola:'}
             </span>
-            <select
-              value={selectedCourseId}
-              onChange={(e) => {
-                setSelectedCourseId(e.target.value)
-                resetLessonForm(1)
-                setQuizLesson(null)
-                setTaskLesson(null)
-              }}
-              className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-slate-50"
-            >
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.title} ({c.class_group || 'Umum'}) — Kode: {c.invite_code}
-                </option>
-              ))}
-            </select>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+              <select
+                value={selectedCourseId}
+                onChange={(e) => {
+                  setSelectedCourseId(e.target.value)
+                  setIsEditingCourse(false)
+                  resetLessonForm(1)
+                  setQuizLesson(null)
+                  setTaskLesson(null)
+                }}
+                className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-slate-50"
+              >
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title} ({c.class_group || 'Umum'}) — Kode: {c.invite_code}
+                  </option>
+                ))}
+              </select>
+
+              {activeCourse && (
+                <button
+                  type="button"
+                  onClick={() => (isEditingCourse ? setIsEditingCourse(false) : startEditCourse(activeCourse))}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition shrink-0"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  {isEditingCourse ? 'Tutup Edit' : 'Edit Nama Rombel'}
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* Inline Form Edit Nama Rombel / Kelas */}
+          {isEditingCourse && activeCourse && (
+            <form
+              onSubmit={handleUpdateCourse}
+              className="p-4 rounded-xl bg-sky-50/70 border border-sky-200 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase tracking-wider text-sky-900">
+                  Edit Identitas Rombel / Program Kursus
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingCourse(false)}
+                  className="text-slate-500 hover:text-slate-800 p-1"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Nama Rombel / Judul Kursus (Tampil di Sertifikat)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editCourseTitle}
+                    onChange={(e) => setEditCourseTitle(e.target.value)}
+                    placeholder="Contoh: Word Processor — Rombel Pagi"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Nama Rombel / Kelompok Kelas
+                  </label>
+                  <input
+                    type="text"
+                    value={editCourseGroup}
+                    onChange={(e) => setEditCourseGroup(e.target.value)}
+                    placeholder="Contoh: Rombel A / Umum"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Bidang / Mata Pelajaran
+                  </label>
+                  <input
+                    type="text"
+                    value={editCourseSubject}
+                    onChange={(e) => setEditCourseSubject(e.target.value)}
+                    placeholder="Contoh: Aplikasi Perkantoran"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Kode Kelas (Invite Code)
+                  </label>
+                  <input
+                    type="text"
+                    value={editCourseCode}
+                    onChange={(e) => setEditCourseCode(e.target.value)}
+                    placeholder="Contoh: ELH-WP01"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Deskripsi Singkat (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={editCourseDesc}
+                    onChange={(e) => setEditCourseDesc(e.target.value)}
+                    placeholder="Keterangan rombel..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsEditingCourse(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCourse}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  {savingCourse ? 'Menyimpan...' : 'Simpan Nama Rombel'}
+                </button>
+              </div>
+            </form>
+          )}
 
           <div className={`grid grid-cols-2 ${userRole === 'admin' ? 'sm:grid-cols-7' : 'sm:grid-cols-5'} gap-2 pt-3 border-t border-slate-100`}>
             <button type="button" onClick={() => setAdminTab('bab')} className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-bold border transition ${adminTab === 'bab' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
