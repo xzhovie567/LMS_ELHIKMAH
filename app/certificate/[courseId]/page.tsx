@@ -517,7 +517,7 @@ export default function CertificatePage({
             <img
               src="/logo.webp"
               alt=""
-              className="w-[340px] h-[340px] object-contain opacity-[0.045] grayscale"
+              className="w-[340px] h-[340px] object-contain opacity-[0.045]"
             />
           </div>
 
@@ -542,7 +542,7 @@ export default function CertificatePage({
               </p>
             </div>
 
-            {/* Recipient & Program Details — Grand & Balanced Typography */}
+           {/* Recipient & Program Details — Grand & Balanced Typography */}
             <div className="text-center my-auto py-1 space-y-2.5">
               <p className="text-[15px] italic font-serif tracking-wide text-slate-700">
                 This certificate is proudly presented to
@@ -559,7 +559,7 @@ export default function CertificatePage({
                 <div className="h-[1px] bg-amber-600/40 w-3/4 mx-auto mt-2" />
               </div>
 
-              <p className="text-[14px] font-serif text-slate-700 max-w-2xl mx-auto pt-1 leading-relaxed">
+              <p className="text-[15px] italic font-serif tracking-wide text-slate-700 max-w-2xl mx-auto pt-1 leading-relaxed">
                 in recognition of successfully completing all instructional modules and competency assessments in the training program
               </p>
 
