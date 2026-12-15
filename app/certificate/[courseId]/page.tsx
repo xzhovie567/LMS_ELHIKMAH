@@ -208,6 +208,7 @@ export default function CertificatePage({
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [originUrl, setOriginUrl] = useState('https://lms-elhikmah.vercel.app')
+  const [isAdmin, setIsAdmin] = useState(false)
   const [columnMode, setColumnMode] = useState<ColumnLayoutMode>('auto')
   const [simulate13Units, setSimulate13Units] = useState(false)
 
@@ -228,7 +229,7 @@ export default function CertificatePage({
       }
 
       const [{ data: profile }, { data: course }, { data: lessons }] = await Promise.all([
-        supabase.from('profiles').select('full_name').eq('id', user.id).maybeSingle(),
+        supabase.from('profiles').select('full_name, role').eq('id', user.id).maybeSingle(),
         supabase.from('courses').select('title, certificate_enabled').eq('id', courseId).single(),
         supabase
           .from('lessons')
@@ -236,6 +237,9 @@ export default function CertificatePage({
           .eq('course_id', courseId)
           .order('order_index', { ascending: true }),
       ])
+
+      const userIsAdmin = profile?.role === 'admin'
+      setIsAdmin(userIsAdmin)
 
       const lessonList = lessons || []
       const lessonIds = lessonList.map((l) => l.id)
@@ -245,7 +249,7 @@ export default function CertificatePage({
         return
       }
 
-      if (!course.certificate_enabled) {
+      if (!course.certificate_enabled && !userIsAdmin) {
         setErrorMsg('The certificate for this program is not yet enabled as course materials are still being finalized.')
         setLoading(false)
         return
@@ -265,7 +269,8 @@ export default function CertificatePage({
           .in('lesson_id', lessonIds),
       ])
 
-      if ((progress?.length || 0) < lessonIds.length) {
+      const hasCompletedAll = (progress?.length || 0) >= lessonIds.length
+      if (!hasCompletedAll && !userIsAdmin) {
         setErrorMsg('You have not completed all modules in this training program.')
         setLoading(false)
         return
@@ -306,9 +311,24 @@ export default function CertificatePage({
           : 100
 
       const year = new Date().getFullYear()
+      const studentName = profile?.full_name || user.email?.split('@')[0] || 'Participant'
+
+      // If admin is previewing an uncompleted course, render preview without saving to database
+      if (userIsAdmin && (!hasCompletedAll || !course.certificate_enabled)) {
+        setCert({
+          id: 'admin-preview',
+          certificate_number: `ELH-${year}-PREVIEW`,
+          student_name: studentName,
+          course_title: course.title,
+          average_score: avgScore,
+          issued_at: new Date().toISOString(),
+        })
+        setLoading(false)
+        return
+      }
+
       const randomDigits = Math.floor(100000 + Math.random() * 900000)
       const certNumber = `ELH-${year}-${randomDigits}`
-      const studentName = profile?.full_name || user.email?.split('@')[0] || 'Participant'
 
       const { data: created, error } = await supabase
         .from('certificates')
@@ -357,7 +377,7 @@ export default function CertificatePage({
     )
   }
 
-  const activeTranscript = simulate13Units ? SAMPLE_13_MODULES : transcript
+  const activeTranscript = isAdmin && simulate13Units ? SAMPLE_13_MODULES : transcript
   const verifyUrl = `${originUrl}/verify/${cert.certificate_number}`
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(verifyUrl)}`
   const formattedDate = new Date(cert.issued_at).toLocaleDateString('en-US', {
@@ -367,8 +387,11 @@ export default function CertificatePage({
   })
   const formattedStudentName = formatTitleCase(cert.student_name)
 
+  // Students always get automatic optimal layout; Admins can override between Auto / 1 / 2 columns
+  const effectiveMode: ColumnLayoutMode = isAdmin ? columnMode : 'auto'
   const useTwoColumns =
-    columnMode === '2' || (columnMode === 'auto' && activeTranscript.length > 12)
+    activeTranscript.length > 1 &&
+    (effectiveMode === '2' || (effectiveMode === 'auto' && activeTranscript.length > 12))
 
   const midPoint = Math.ceil(activeTranscript.length / 2)
   const leftColumnItems = activeTranscript.slice(0, midPoint)
@@ -406,7 +429,7 @@ export default function CertificatePage({
         }
       `}</style>
 
-      {/* Top Action Bar */}
+      {/* Top Action Bar (Admin-only preview tools hidden from students & hidden when printing) */}
       <div className="max-w-[297mm] mx-auto mb-5 flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl shadow-sm print:hidden">
         <Link
           href={`/courses/${courseId}`}
@@ -416,60 +439,65 @@ export default function CertificatePage({
           Back to Course
         </Link>
 
-        {/* Layout Selector + 13-Unit Preview Simulator */}
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setSimulate13Units((v) => !v)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
-              simulate13Units
-                ? 'bg-amber-50 border-amber-400 text-amber-900 shadow-sm'
-                : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <FlaskConical className="w-3.5 h-3.5" />
-            {simulate13Units ? 'Mode Tes: 13 Bab (Aktif)' : 'Tes Simulasi 13 Bab'}
-          </button>
+        {isAdmin && (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+              Admin Preview
+            </span>
 
-          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
             <button
               type="button"
-              onClick={() => setColumnMode('auto')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                columnMode === 'auto'
-                  ? 'bg-white text-emerald-800 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
+              onClick={() => setSimulate13Units((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                simulate13Units
+                  ? 'bg-amber-50 border-amber-400 text-amber-900 shadow-sm'
+                  : 'bg-slate-50 border-slate-200 text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              Auto ({activeTranscript.length > 12 ? '2 Kolom' : '1 Kolom'})
+              <FlaskConical className="w-3.5 h-3.5" />
+              {simulate13Units ? 'Simulasi 13 Bab: ON' : 'Tes Simulasi 13 Bab'}
             </button>
-            <button
-              type="button"
-              onClick={() => setColumnMode('1')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                columnMode === '1'
-                  ? 'bg-white text-emerald-800 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Rows3 className="w-3.5 h-3.5" />
-              1 Kolom
-            </button>
-            <button
-              type="button"
-              onClick={() => setColumnMode('2')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                columnMode === '2'
-                  ? 'bg-white text-emerald-800 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Columns2 className="w-3.5 h-3.5" />
-              2 Kolom
-            </button>
+
+            <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setColumnMode('auto')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  columnMode === 'auto'
+                    ? 'bg-white text-emerald-800 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Auto ({activeTranscript.length > 12 ? '2 Kolom' : '1 Kolom'})
+              </button>
+              <button
+                type="button"
+                onClick={() => setColumnMode('1')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  columnMode === '1'
+                    ? 'bg-white text-emerald-800 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Rows3 className="w-3.5 h-3.5" />
+                1 Kolom
+              </button>
+              <button
+                type="button"
+                onClick={() => setColumnMode('2')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                  columnMode === '2'
+                    ? 'bg-white text-emerald-800 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Columns2 className="w-3.5 h-3.5" />
+                2 Kolom
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         <button
           onClick={() => window.print()}
@@ -614,7 +642,7 @@ export default function CertificatePage({
               </div>
             </div>
 
-            {/* Curriculum & Assessment Section (Supports 1-Column & 2-Column Modes) */}
+            {/* Curriculum & Assessment Section */}
             <div className="my-auto py-2 space-y-2">
               {useTwoColumns ? (
                 <div className="grid grid-cols-2 gap-4 items-start">
@@ -641,30 +669,32 @@ export default function CertificatePage({
                     </table>
                   </div>
 
-                  <div className="border border-emerald-900/30 rounded-sm overflow-hidden">
-                    <table className="w-full text-[11px] bg-white">
-                      <thead>
-                        <tr className="bg-emerald-900 text-white">
-                          <th className="py-1.5 px-2 text-center font-bold uppercase w-9">No</th>
-                          <th className="py-1.5 px-2.5 text-left font-bold uppercase">Course Module</th>
-                          <th className="py-1.5 px-2 text-center font-bold uppercase w-16">Score</th>
-                          <th className="py-1.5 px-2 text-center font-bold uppercase w-20">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-200">
-                        {rightColumnItems.map((item, idx) => (
-                          <tr key={item.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
-                            <td className="py-1 px-2 text-center font-semibold text-slate-700">
-                              {midPoint + idx + 1}
-                            </td>
-                            <td className="py-1 px-2.5 font-medium text-slate-900 leading-tight">{item.title}</td>
-                            <td className="py-1 px-2 text-center font-bold text-slate-800">{item.score}</td>
-                            <td className="py-1 px-2 text-center text-emerald-800 font-bold">PASSED</td>
+                  {rightColumnItems.length > 0 && (
+                    <div className="border border-emerald-900/30 rounded-sm overflow-hidden">
+                      <table className="w-full text-[11px] bg-white">
+                        <thead>
+                          <tr className="bg-emerald-900 text-white">
+                            <th className="py-1.5 px-2 text-center font-bold uppercase w-9">No</th>
+                            <th className="py-1.5 px-2.5 text-left font-bold uppercase">Course Module</th>
+                            <th className="py-1.5 px-2 text-center font-bold uppercase w-16">Score</th>
+                            <th className="py-1.5 px-2 text-center font-bold uppercase w-20">Status</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {rightColumnItems.map((item, idx) => (
+                            <tr key={item.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
+                              <td className="py-1 px-2 text-center font-semibold text-slate-700">
+                                {midPoint + idx + 1}
+                              </td>
+                              <td className="py-1 px-2.5 font-medium text-slate-900 leading-tight">{item.title}</td>
+                              <td className="py-1 px-2 text-center font-bold text-slate-800">{item.score}</td>
+                              <td className="py-1 px-2 text-center text-emerald-800 font-bold">PASSED</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="border border-emerald-900/30 rounded-sm overflow-hidden">
