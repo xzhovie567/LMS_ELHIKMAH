@@ -313,7 +313,6 @@ export default function CertificatePage({
       const year = new Date().getFullYear()
       const studentName = profile?.full_name || user.email?.split('@')[0] || 'Participant'
 
-      // If admin is previewing an uncompleted course, render preview without saving to database
       if (userIsAdmin && (!hasCompletedAll || !course.certificate_enabled)) {
         setCert({
           id: 'admin-preview',
@@ -387,7 +386,6 @@ export default function CertificatePage({
   })
   const formattedStudentName = formatTitleCase(cert.student_name)
 
-  // Students always get automatic optimal layout; Admins can override between Auto / 1 / 2 columns
   const effectiveMode: ColumnLayoutMode = isAdmin ? columnMode : 'auto'
   const useTwoColumns =
     activeTranscript.length > 1 &&
@@ -429,7 +427,7 @@ export default function CertificatePage({
         }
       `}</style>
 
-      {/* Top Action Bar (Admin-only preview tools hidden from students & hidden when printing) */}
+      {/* Top Action Bar */}
       <div className="max-w-[297mm] mx-auto mb-5 flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-2xl shadow-sm print:hidden">
         <Link
           href={`/courses/${courseId}`}
@@ -514,9 +512,18 @@ export default function CertificatePage({
         <div className="cert-page-sheet w-[297mm] h-[210mm] mx-auto bg-white shadow-2xl relative overflow-hidden box-border print:shadow-none print:m-0">
           <OrnateCertificateFrame patternId="cert-p1" />
 
-          <div className="relative z-10 w-full h-full px-28 py-16 flex flex-col justify-between">
+          {/* Subtle Center Watermark Emblem */}
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-[1]">
+            <img
+              src="/logo.webp"
+              alt=""
+              className="w-[340px] h-[340px] object-contain opacity-[0.045] grayscale"
+            />
+          </div>
+
+          <div className="relative z-10 w-full h-full px-28 py-14 flex flex-col justify-between">
             {/* Header with Logo */}
-            <div className="text-center border-b border-amber-600/30 pb-2.5">
+            <div className="text-center border-b border-amber-600/35 pb-2.5">
               <div className="flex justify-center mb-1">
                 <img
                   src="/logo.webp"
@@ -524,10 +531,10 @@ export default function CertificatePage({
                   className="h-14 w-auto object-contain"
                 />
               </div>
-              <p className="text-xs font-bold tracking-[0.24em] uppercase text-emerald-900">
+              <p className="text-xs font-bold tracking-[0.26em] uppercase text-emerald-900">
                 LKP. El Hikmah Education Center
               </p>
-              <h1 className="text-[30px] leading-tight font-serif font-bold tracking-wider text-emerald-950 mt-0.5">
+              <h1 className="text-[32px] leading-tight font-serif font-bold tracking-[0.12em] text-emerald-950 mt-0.5 uppercase">
                 CERTIFICATE OF COMPLETION
               </h1>
               <p className="text-xs font-mono text-slate-600 mt-0.5">
@@ -535,22 +542,44 @@ export default function CertificatePage({
               </p>
             </div>
 
-            {/* Recipient & Program Details */}
-            <div className="text-center my-auto py-1 space-y-2">
-              <p className="text-sm italic font-serif text-slate-700">
-                This is proudly presented to:
+            {/* Recipient & Program Details — Grand & Balanced Typography */}
+            <div className="text-center my-auto py-1 space-y-2.5">
+              <p className="text-[15px] italic font-serif tracking-wide text-slate-700">
+                This certificate is proudly presented to
               </p>
-              <h2 className="text-[40px] leading-tight font-serif font-bold text-emerald-950 underline decoration-amber-500 decoration-2 underline-offset-8 px-6">
-                {formattedStudentName}
-              </h2>
-              <p className="text-sm text-slate-700 max-w-2xl mx-auto pt-1 leading-relaxed">
-                For successfully completing all instructional modules and competency assessments in the training program:
+
+              {/* Participant Name with Double Classic Gold Rule */}
+              <div className="inline-block px-10 pb-2 border-b-2 border-amber-500/80 relative">
+                <h2
+                  style={{ fontFamily: "'Georgia', 'Times New Roman', serif" }}
+                  className="text-[46px] leading-none font-bold tracking-wide text-emerald-950"
+                >
+                  {formattedStudentName}
+                </h2>
+                <div className="h-[1px] bg-amber-600/40 w-3/4 mx-auto mt-2" />
+              </div>
+
+              <p className="text-[14px] font-serif text-slate-700 max-w-2xl mx-auto pt-1 leading-relaxed">
+                in recognition of successfully completing all instructional modules and competency assessments in the training program
               </p>
-              <p className="text-2xl font-serif font-bold text-emerald-950 tracking-tight">
-                “{cert.course_title}”
-              </p>
+
+              {/* Prominent Course Title */}
+              <div className="py-1">
+                <div className="flex items-center justify-center gap-3 text-amber-600/80 text-xs mb-1">
+                  <span className="h-[1px] w-16 bg-amber-500/50" />
+                  <span>✦</span>
+                  <span className="h-[1px] w-16 bg-amber-500/50" />
+                </div>
+                <p
+                  style={{ fontFamily: "'Georgia', 'Times New Roman', serif" }}
+                  className="text-[32px] leading-snug font-bold uppercase tracking-[0.06em] text-emerald-950 px-4"
+                >
+                  “{cert.course_title}”
+                </p>
+              </div>
+
               <div className="pt-0.5">
-                <span className="inline-flex items-center gap-2 px-4 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold">
+                <span className="inline-flex items-center gap-2 px-5 py-1.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs font-bold tracking-wide shadow-2xs">
                   <ShieldCheck className="w-4 h-4 text-emerald-800" />
                   Successfully Passed with Final Score: {cert.average_score} / 100 — {getGradeLabel(cert.average_score)}
                 </span>
@@ -558,7 +587,7 @@ export default function CertificatePage({
             </div>
 
             {/* Footer: Left Verification QR | Right Managing Director Signature & Large Stamp */}
-            <div className="pt-2 border-t border-amber-600/30 flex items-end justify-between gap-6">
+            <div className="pt-2 border-t border-amber-600/35 flex items-end justify-between gap-6">
               <div className="flex items-center gap-3 text-left max-w-sm">
                 <img
                   src={qrImageUrl}
