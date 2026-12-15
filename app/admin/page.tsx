@@ -30,8 +30,8 @@ import {
   Wallet,
   Check,
   X,
-} Award,
-  from 'lucide-react'
+  Award,
+} from 'lucide-react'
 
 interface Course {
   id: string
