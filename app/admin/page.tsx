@@ -30,7 +30,8 @@ import {
   Wallet,
   Check,
   X,
-} from 'lucide-react'
+} Award,
+  from 'lucide-react'
 
 interface Course {
   id: string
@@ -890,13 +891,28 @@ export default function AdminTeacherPage() {
         {adminTab === 'bab' && (
           <div className="space-y-6">
             {activeCourse && (
-              <div className="p-4 rounded-2xl border bg-amber-50/80 border-amber-200 flex items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl border bg-amber-50/80 border-amber-200 flex flex-wrap items-center justify-between gap-3">
                 <div className="text-xs font-bold text-slate-900">
                   Sertifikat: {isCertOn ? 'AKTIF (ON)' : 'DIKUNCI SEMENTARA (OFF)'}
                 </div>
-                <button type="button" disabled={togglingCert} onClick={() => handleToggleCertificate(activeCourse)} className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 text-white">
-                  {isCertOn ? 'Matikan Sertifikat (OFF)' : 'Aktifkan Sertifikat (ON)'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/certificate/${activeCourse.id}`}
+                    target="_blank"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-emerald-800 border border-emerald-300 shadow-sm transition"
+                  >
+                    <Award className="w-3.5 h-3.5" />
+                    Preview Sertifikat
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={togglingCert}
+                    onClick={() => handleToggleCertificate(activeCourse)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
+                  >
+                    {isCertOn ? 'Matikan Sertifikat (OFF)' : 'Aktifkan Sertifikat (ON)'}
+                  </button>
+                </div>
               </div>
             )}
 
