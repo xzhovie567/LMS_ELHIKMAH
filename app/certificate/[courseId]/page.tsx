@@ -4,7 +4,7 @@ import { useEffect, useState, use } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/utils/supabase/client'
-import { ArrowLeft, Printer, ShieldCheck, Loader2, CheckCircle2 } from 'lucide-react'
+import { ArrowLeft, Printer, ShieldCheck, Loader2, CheckCircle2, Columns2, Rows3, Sparkles } from 'lucide-react'
 
 interface CertificateData {
   id: string
@@ -21,6 +21,8 @@ interface LessonTranscriptItem {
   order_index: number
   score: number
 }
+
+type ColumnLayoutMode = 'auto' | '1' | '2'
 
 function formatTitleCase(name: string): string {
   return name
@@ -190,6 +192,7 @@ export default function CertificatePage({
   const [loading, setLoading] = useState(true)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [originUrl, setOriginUrl] = useState('https://lms-elhikmah.vercel.app')
+  const [columnMode, setColumnMode] = useState<ColumnLayoutMode>('auto')
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -345,7 +348,15 @@ export default function CertificatePage({
     year: 'numeric',
   })
   const formattedStudentName = formatTitleCase(cert.student_name)
-  const isDenseTranscript = transcript.length > 10
+
+  // Determine effective column count (Auto switches to 2 columns when > 12 modules)
+  const useTwoColumns =
+    columnMode === '2' || (columnMode === 'auto' && transcript.length > 12)
+
+  const midPoint = Math.ceil(transcript.length / 2)
+  const leftColumnItems = transcript.slice(0, midPoint)
+  const rightColumnItems = transcript.slice(midPoint)
+  const isCompactSingleCol = !useTwoColumns && transcript.length > 9
 
   return (
     <div className="min-h-screen bg-slate-200 py-6 px-4 print:bg-white print:p-0 print:min-h-0">
@@ -388,18 +399,56 @@ export default function CertificatePage({
           Back to Course
         </Link>
 
-        <div className="flex items-center gap-3">
-          <span className="text-xs text-slate-500 hidden sm:inline">
-            2 Pages (Certificate + Course Materials) • Select <strong>Save as PDF</strong> &amp; <strong>A4 Landscape</strong>
-          </span>
-          <button
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-5 py-2.5 rounded-xl shadow transition"
-          >
-            <Printer className="w-4 h-4" />
-            Print / Save PDF (2 Pages)
-          </button>
+        {/* Layout Selector for Page 2 Transcript */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-slate-500 mr-1">Tabel Hal. 2:</span>
+          <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setColumnMode('auto')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                columnMode === 'auto'
+                  ? 'bg-white text-emerald-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Auto ({transcript.length > 12 ? '2 Kolom' : '1 Kolom'})
+            </button>
+            <button
+              type="button"
+              onClick={() => setColumnMode('1')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                columnMode === '1'
+                  ? 'bg-white text-emerald-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Rows3 className="w-3.5 h-3.5" />
+              1 Kolom
+            </button>
+            <button
+              type="button"
+              onClick={() => setColumnMode('2')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                columnMode === '2'
+                  ? 'bg-white text-emerald-800 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Columns2 className="w-3.5 h-3.5" />
+              2 Kolom
+            </button>
+          </div>
         </div>
+
+        <button
+          onClick={() => window.print()}
+          className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-5 py-2.5 rounded-xl shadow transition"
+        >
+          <Printer className="w-4 h-4" />
+          Print / Save PDF (2 Pages)
+        </button>
       </div>
 
       {/* Container for Both A4 Landscape Pages */}
@@ -538,72 +587,126 @@ export default function CertificatePage({
               </div>
             </div>
 
-            {/* Curriculum & Assessment Table */}
-            <div className="my-auto py-2">
-              <table className={`w-full border-collapse bg-white ${isDenseTranscript ? 'text-[11px]' : 'text-xs'}`}>
-                <thead>
-                  <tr className="bg-emerald-900 text-white">
-                    <th className={`${isDenseTranscript ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-12 border border-emerald-900`}>
-                      No
-                    </th>
-                    <th className={`${isDenseTranscript ? 'py-1.5' : 'py-2'} px-4 text-left font-bold uppercase tracking-wider border border-emerald-900`}>
-                      Course Module / Learning Material
-                    </th>
-                    <th className={`${isDenseTranscript ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-28 border border-emerald-900`}>
-                      Score
-                    </th>
-                    <th className={`${isDenseTranscript ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-32 border border-emerald-900`}>
-                      Predicate
-                    </th>
-                    <th className={`${isDenseTranscript ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-28 border border-emerald-900`}>
-                      Status
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {transcript.map((item, idx) => (
-                    <tr
-                      key={item.id}
-                      className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}
-                    >
-                      <td className={`${isDenseTranscript ? 'py-1' : 'py-1.5'} px-3 text-center font-semibold text-slate-700 border border-slate-200`}>
-                        {idx + 1}
-                      </td>
-                      <td className={`${isDenseTranscript ? 'py-1' : 'py-1.5'} px-4 font-medium text-slate-900 border border-slate-200`}>
-                        {item.title}
-                      </td>
-                      <td className={`${isDenseTranscript ? 'py-1' : 'py-1.5'} px-3 text-center font-bold text-slate-800 border border-slate-200`}>
-                        {item.score} / 100
-                      </td>
-                      <td className={`${isDenseTranscript ? 'py-1' : 'py-1.5'} px-3 text-center text-slate-700 border border-slate-200`}>
-                        {getGradeLabel(item.score)}
-                      </td>
-                      <td className={`${isDenseTranscript ? 'py-1' : 'py-1.5'} px-3 text-center border border-slate-200`}>
-                        <span className="inline-flex items-center gap-1 text-emerald-800 font-bold">
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          COMPLETED
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="bg-emerald-50 font-bold text-emerald-950">
-                    <td colSpan={2} className="py-2 px-4 text-right uppercase tracking-wide border border-emerald-200">
-                      Final Cumulative Score &amp; Overall Predicate
-                    </td>
-                    <td className="py-2 px-3 text-center text-emerald-900 text-sm border border-emerald-200">
-                      {cert.average_score} / 100
-                    </td>
-                    <td className="py-2 px-3 text-center text-emerald-900 border border-emerald-200">
-                      {getGradeLabel(cert.average_score)}
-                    </td>
-                    <td className="py-2 px-3 text-center text-emerald-900 border border-emerald-200">
-                      PASSED
-                    </td>
-                  </tr>
-                </tfoot>
-              </table>
+            {/* Curriculum & Assessment Section (Supports 1-Column & 2-Column Modes) */}
+            <div className="my-auto py-2 space-y-2">
+              {useTwoColumns ? (
+                <div className="grid grid-cols-2 gap-4 items-start">
+                  {/* Left Column Table */}
+                  <div className="border border-emerald-900/30 rounded-sm overflow-hidden">
+                    <table className="w-full text-[11px] bg-white">
+                      <thead>
+                        <tr className="bg-emerald-900 text-white">
+                          <th className="py-1.5 px-2 text-center font-bold uppercase w-9">No</th>
+                          <th className="py-1.5 px-2.5 text-left font-bold uppercase">Course Module</th>
+                          <th className="py-1.5 px-2 text-center font-bold uppercase w-16">Score</th>
+                          <th className="py-1.5 px-2 text-center font-bold uppercase w-20">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {leftColumnItems.map((item, idx) => (
+                          <tr key={item.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
+                            <td className="py-1 px-2 text-center font-semibold text-slate-700">{idx + 1}</td>
+                            <td className="py-1 px-2.5 font-medium text-slate-900 leading-tight">{item.title}</td>
+                            <td className="py-1 px-2 text-center font-bold text-slate-800">{item.score}</td>
+                            <td className="py-1 px-2 text-center text-emerald-800 font-bold">PASSED</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Right Column Table */}
+                  <div className="border border-emerald-900/30 rounded-sm overflow-hidden">
+                    <table className="w-full text-[11px] bg-white">
+                      <thead>
+                        <tr className="bg-emerald-900 text-white">
+                          <th className="py-1.5 px-2 text-center font-bold uppercase w-9">No</th>
+                          <th className="py-1.5 px-2.5 text-left font-bold uppercase">Course Module</th>
+                          <th className="py-1.5 px-2 text-center font-bold uppercase w-16">Score</th>
+                          <th className="py-1.5 px-2 text-center font-bold uppercase w-20">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-200">
+                        {rightColumnItems.map((item, idx) => (
+                          <tr key={item.id} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}>
+                            <td className="py-1 px-2 text-center font-semibold text-slate-700">
+                              {midPoint + idx + 1}
+                            </td>
+                            <td className="py-1 px-2.5 font-medium text-slate-900 leading-tight">{item.title}</td>
+                            <td className="py-1 px-2 text-center font-bold text-slate-800">{item.score}</td>
+                            <td className="py-1 px-2 text-center text-emerald-800 font-bold">PASSED</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ) : (
+                <div className="border border-emerald-900/30 rounded-sm overflow-hidden">
+                  <table className={`w-full bg-white ${isCompactSingleCol ? 'text-[11px]' : 'text-xs'}`}>
+                    <thead>
+                      <tr className="bg-emerald-900 text-white">
+                        <th className={`${isCompactSingleCol ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-12`}>
+                          No
+                        </th>
+                        <th className={`${isCompactSingleCol ? 'py-1.5' : 'py-2'} px-4 text-left font-bold uppercase tracking-wider`}>
+                          Course Module / Learning Material
+                        </th>
+                        <th className={`${isCompactSingleCol ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-28`}>
+                          Score
+                        </th>
+                        <th className={`${isCompactSingleCol ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-32`}>
+                          Predicate
+                        </th>
+                        <th className={`${isCompactSingleCol ? 'py-1.5' : 'py-2'} px-3 text-center font-bold uppercase tracking-wider w-28`}>
+                          Status
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {transcript.map((item, idx) => (
+                        <tr
+                          key={item.id}
+                          className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50'}
+                        >
+                          <td className={`${isCompactSingleCol ? 'py-1' : 'py-1.5'} px-3 text-center font-semibold text-slate-700`}>
+                            {idx + 1}
+                          </td>
+                          <td className={`${isCompactSingleCol ? 'py-1' : 'py-1.5'} px-4 font-medium text-slate-900`}>
+                            {item.title}
+                          </td>
+                          <td className={`${isCompactSingleCol ? 'py-1' : 'py-1.5'} px-3 text-center font-bold text-slate-800`}>
+                            {item.score} / 100
+                          </td>
+                          <td className={`${isCompactSingleCol ? 'py-1' : 'py-1.5'} px-3 text-center text-slate-700`}>
+                            {getGradeLabel(item.score)}
+                          </td>
+                          <td className={`${isCompactSingleCol ? 'py-1' : 'py-1.5'} px-3 text-center`}>
+                            <span className="inline-flex items-center gap-1 text-emerald-800 font-bold">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              COMPLETED
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Cumulative Final Score Summary Bar */}
+              <div className="bg-emerald-50 border border-emerald-200 rounded-sm px-4 py-2 flex items-center justify-between text-xs font-bold text-emerald-950">
+                <span className="uppercase tracking-wide">
+                  Final Cumulative Score &amp; Overall Predicate ({transcript.length} Modules Completed)
+                </span>
+                <div className="flex items-center gap-6">
+                  <span className="text-emerald-900 text-sm">{cert.average_score} / 100</span>
+                  <span className="text-emerald-900">{getGradeLabel(cert.average_score)}</span>
+                  <span className="px-2.5 py-0.5 rounded bg-emerald-800 text-white text-[11px]">
+                    PASSED
+                  </span>
+                </div>
+              </div>
             </div>
 
             {/* Page 2 Footer */}
