@@ -403,7 +403,7 @@ export default function AdminTeacherPage() {
     setAdminTab('form_materi')
   }
 
-  const handleSaveLesson = async (e: React.FormEvent) => {
+const handleSaveLesson = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!selectedCourseId || !lessonTitle.trim()) return
     setSavingLesson(true)
@@ -411,8 +411,35 @@ export default function AdminTeacherPage() {
     const extraYoutube = slideUrl.trim() && youtubeUrl.trim() ? `[YT:${youtubeUrl.trim()}]\n` : ''
     const finalContent = (extraYoutube + lessonContent.trim()).trim() || null
     const validMinScore = Math.max(0, Math.min(100, Number(minScore) || 0))
+    const targetOrder = Math.max(1, Number(orderIndex) || 1)
 
     if (editingLessonId) {
+      const currentLesson = lessons.find((l) => l.id === editingLessonId)
+      const oldOrder = currentLesson?.order_index ?? targetOrder
+
+      // Geser urutan bab lain jika nomor urutan bab yang diedit berubah
+      if (targetOrder !== oldOrder) {
+        if (targetOrder < oldOrder) {
+          const toShift = lessons.filter(
+            (l) => l.id !== editingLessonId && l.order_index >= targetOrder && l.order_index < oldOrder
+          )
+          await Promise.all(
+            toShift.map((l) =>
+              supabase.from('lessons').update({ order_index: l.order_index + 1 }).eq('id', l.id)
+            )
+          )
+        } else {
+          const toShift = lessons.filter(
+            (l) => l.id !== editingLessonId && l.order_index > oldOrder && l.order_index <= targetOrder
+          )
+          await Promise.all(
+            toShift.map((l) =>
+              supabase.from('lessons').update({ order_index: l.order_index - 1 }).eq('id', l.id)
+            )
+          )
+        }
+      }
+
       await supabase
         .from('lessons')
         .update({
@@ -420,27 +447,37 @@ export default function AdminTeacherPage() {
           youtube_url: primaryUrl,
           mpi_url: mpiUrl.trim() || null,
           content: finalContent,
-          order_index: Number(orderIndex) || 1,
+          order_index: targetOrder,
           min_score: validMinScore,
         })
         .eq('id', editingLessonId)
     } else {
+      // Geser +1 semua bab yang memiliki order_index >= targetOrder saat menyisipkan di tengah
+      const toShift = lessons.filter((l) => l.order_index >= targetOrder)
+      if (toShift.length > 0) {
+        await Promise.all(
+          toShift.map((l) =>
+            supabase.from('lessons').update({ order_index: l.order_index + 1 }).eq('id', l.id)
+          )
+        )
+      }
+
       await supabase.from('lessons').insert({
         course_id: selectedCourseId,
         title: lessonTitle.trim(),
         youtube_url: primaryUrl,
         mpi_url: mpiUrl.trim() || null,
         content: finalContent,
-        order_index: Number(orderIndex) || 1,
+        order_index: targetOrder,
         min_score: validMinScore,
       })
     }
+
     resetLessonForm()
     await loadLessons(selectedCourseId)
     setAdminTab('bab')
     setSavingLesson(false)
   }
-
   const handleSetStudentAccess = async (lessonId: string, status: AccessMode) => {
     if (!selectedStudentId) return
     setSavingAccessLessonId(lessonId)
