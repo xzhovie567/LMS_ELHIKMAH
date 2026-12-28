@@ -400,6 +400,18 @@ export default function CoursePlayerPage() {
     }
 
     setSubmittingTask(true)
+    const [copiedTask, setCopiedTask] = useState(false)
+
+const handleCopyInstructions = async () => {
+  if (!assignment?.instructions) return
+  try {
+    await navigator.clipboard.writeText(assignment.instructions)
+    setCopiedTask(true)
+    setTimeout(() => setCopiedTask(false), 2000)
+  } catch {
+    alert('Gagal menyalin otomatis. Silakan salin manual.')
+  }
+}
     const { data, error } = await supabase
       .from('lesson_submissions')
       .upsert(
@@ -816,8 +828,25 @@ export default function CoursePlayerPage() {
                     )}
                   </div>
 
-                  <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 text-sm text-slate-800 whitespace-pre-line leading-relaxed">
-                    {assignment.instructions}
+                 <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-indigo-900">Instruksi Tugas:</span>
+                      <button
+                        type="button"
+                        onClick={handleCopyInstructions}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-800 transition shrink-0"
+                      >
+                        {copiedTask ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        {copiedTask ? 'Tersalin!' : 'Salin Instruksi'}
+                      </button>
+                    </div>
+                    <div className="p-4 rounded-xl bg-indigo-50/50 border border-indigo-100 text-sm text-slate-800 whitespace-pre-line leading-relaxed">
+                      {assignment.instructions}
+                    </div>
                   </div>
 
                   {assignment.attachment_url && (
