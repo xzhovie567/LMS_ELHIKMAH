@@ -635,3 +635,419 @@ export default function AdminTeacherPage() {
                 <h1 className="font-bold text-slate-900 truncate">
                   {userRole === 'admin' ? 'Panel Admin Utama & Manajemen Kelas' : 'Panel Guru & Manajemen Kelas'}
                 </h1>
+                {userRole === 'admin' && (
+                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 shrink-0">
+                    Admin Mode
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-500 truncate">
+                Kelola Bab, Progres Belajar Siswa, Akses Kelas, Pembayaran &amp; Pengaturan Akun
+              </p>
+            </div>
+          </div>
+          {selectedCourseId && (
+            <button
+              onClick={handleExportExcel}
+              disabled={exporting}
+              className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition shrink-0"
+            >
+              <FileSpreadsheet className="w-4 h-4" />
+              {exporting ? 'Mengunduh...' : 'Rekap Excel'}
+            </button>
+          )}
+        </div>
+      </header>
+
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              {userRole === 'admin' ? 'Semua Kelas Terdaftar:' : 'Kelas Aktif Dikelola:'}
+            </span>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+              <select
+                value={selectedCourseId}
+                onChange={(e) => {
+                  setSelectedCourseId(e.target.value)
+                  setIsEditingCourse(false)
+                  resetLessonForm(1)
+                  setQuizLesson(null)
+                  setTaskLesson(null)
+                }}
+                className="w-full sm:w-auto px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-slate-50"
+              >
+                {courses.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.title} ({c.class_group || 'Umum'}) — Kode: {c.invite_code}
+                  </option>
+                ))}
+              </select>
+
+              {activeCourse && (
+                <button
+                  type="button"
+                  onClick={() => (isEditingCourse ? setIsEditingCourse(false) : startEditCourse(activeCourse))}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-800 text-xs font-bold transition shrink-0"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  {isEditingCourse ? 'Tutup Edit' : 'Edit Nama Rombel'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Inline Form Edit Nama Rombel / Kelas & Guru Pengampu */}
+          {isEditingCourse && activeCourse && (
+            <form
+              onSubmit={handleUpdateCourse}
+              className="p-4 rounded-xl bg-sky-50/70 border border-sky-200 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold uppercase tracking-wider text-sky-900">
+                  Edit Identitas Rombel / Program Kursus
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingCourse(false)}
+                  className="text-slate-500 hover:text-slate-800 p-1"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Nama Rombel / Judul Kursus (Tampil di Sertifikat)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editCourseTitle}
+                    onChange={(e) => setEditCourseTitle(e.target.value)}
+                    placeholder="Contoh: Word Processor — Rombel Pagi"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Nama Rombel / Kelompok Kelas
+                  </label>
+                  <input
+                    type="text"
+                    value={editCourseGroup}
+                    onChange={(e) => setEditCourseGroup(e.target.value)}
+                    placeholder="Contoh: Rombel A / Umum"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className={`grid grid-cols-1 ${userRole === 'admin' ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3`}>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Bidang / Mata Pelajaran
+                  </label>
+                  <input
+                    type="text"
+                    value={editCourseSubject}
+                    onChange={(e) => setEditCourseSubject(e.target.value)}
+                    placeholder="Contoh: Aplikasi Perkantoran"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Kode Kelas (Invite Code)
+                  </label>
+                  <input
+                    type="text"
+                    value={editCourseCode}
+                    onChange={(e) => setEditCourseCode(e.target.value)}
+                    placeholder="Contoh: ELH-WP01"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono uppercase bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                    Deskripsi Singkat (Opsional)
+                  </label>
+                  <input
+                    type="text"
+                    value={editCourseDesc}
+                    onChange={(e) => setEditCourseDesc(e.target.value)}
+                    placeholder="Keterangan rombel..."
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                  />
+                </div>
+
+                {userRole === 'admin' && (
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                      Guru Pengampu
+                    </label>
+                    <select
+                      value={editInstructorId}
+                      onChange={(e) => setEditInstructorId(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white text-slate-800"
+                    >
+                      <option value="">-- Pilih Guru --</option>
+                      {instructors.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.full_name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsEditingCourse(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCourse}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  {savingCourse ? 'Menyimpan...' : 'Simpan Nama Rombel'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className={`grid grid-cols-2 ${userRole === 'admin' ? 'sm:grid-cols-7' : 'sm:grid-cols-5'} gap-2 pt-3 border-t border-slate-100`}>
+            <button type="button" onClick={() => setAdminTab('bab')} className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-bold border transition ${adminTab === 'bab' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
+              <Layers className="w-4 h-4 shrink-0" /> Daftar Bab ({lessons.length})
+            </button>
+            <button type="button" onClick={() => { if (!editingLessonId) resetLessonForm(); setAdminTab('form_materi') }} className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-bold border transition ${adminTab === 'form_materi' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
+              <BookOpen className="w-4 h-4 shrink-0" /> {editingLessonId ? `Edit Bab ${orderIndex}` : '+ Tambah Bab'}
+            </button>
+            <button type="button" onClick={() => setAdminTab('akses_siswa')} className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-bold border transition ${adminTab === 'akses_siswa' ? 'bg-amber-600 text-white border-amber-600' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
+              <ShieldCheck className="w-4 h-4 shrink-0" /> Akses per Siswa
+            </button>
+            <button type="button" onClick={() => setAdminTab('rekap_semua_siswa')} className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-bold border transition ${adminTab === 'rekap_semua_siswa' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
+              <BarChart3 className="w-4 h-4 shrink-0" /> Progres Semua Siswa
+            </button>
+            <button type="button" onClick={() => setAdminTab('buat_kelas')} className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-bold border transition ${adminTab === 'buat_kelas' ? 'bg-sky-600 text-white border-sky-600' : 'bg-slate-50 text-slate-700 border-slate-200'}`}>
+              <Plus className="w-4 h-4 shrink-0" /> Buat Kelas
+            </button>
+            {userRole === 'admin' && (
+              <button type="button" onClick={() => setAdminTab('kelola_pengajar')} className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-bold border transition ${adminTab === 'kelola_pengajar' ? 'bg-purple-600 text-white border-purple-600' : 'bg-purple-50/70 text-purple-900 border-purple-200'}`}>
+                <UserCog className="w-4 h-4 shrink-0" /> Pengaturan Akun
+              </button>
+            )}
+            {userRole === 'admin' && (
+              <button type="button" onClick={() => setAdminTab('pembayaran')} className={`flex items-center justify-center gap-1.5 py-2.5 px-2.5 rounded-xl text-xs font-bold border transition ${adminTab === 'pembayaran' ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-emerald-50/70 text-emerald-900 border-emerald-200'}`}>
+                <Wallet className="w-4 h-4 shrink-0" /> Pembayaran
+              </button>
+            )}
+          </div>
+        </div>
+
+        {adminTab === 'pembayaran' && userRole === 'admin' && <PaymentTab />}
+
+        {adminTab === 'kelola_pengajar' && userRole === 'admin' && <AccountManagerTab currentUserId={userId} />}
+
+        {adminTab === 'buat_kelas' && (
+          <CreateCourseTab
+            userId={userId}
+            onCreated={(newCourse) => {
+              setCourses((prev) => [newCourse, ...prev])
+              setSelectedCourseId(newCourse.id)
+              setAdminTab('bab')
+            }}
+          />
+        )}
+
+        {adminTab === 'rekap_semua_siswa' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+            <h2 className="font-bold text-slate-900 text-base">
+              Rekap Progres Belajar — {activeCourse?.title} ({students.length} Siswa)
+            </h2>
+            {loadingClassSummary ? (
+              <p className="text-xs text-slate-500">Menghitung progres...</p>
+            ) : (
+              <div className="space-y-3">
+                {classSummaryList.map((item, idx) => (
+                  <div key={item.user_id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1 flex-1">
+                      <p className="font-bold text-sm text-slate-900">#{idx + 1} {item.full_name}</p>
+                      <div className="flex flex-wrap gap-2 text-[11px]">
+                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
+                          Tuntas: {item.done_count}/{item.total_lessons} ({item.pct}%)
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-semibold">
+                          Kuis: {item.avg_quiz ?? 'Belum'}
+                        </span>
+                        <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-800 font-semibold">
+                          Tugas: {item.avg_task ?? 'Belum'}
+                        </span>
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => { setSelectedStudentId(item.user_id); setAdminTab('akses_siswa') }} className="px-3.5 py-2 rounded-xl bg-white hover:bg-amber-50 text-amber-800 border border-amber-200 text-xs font-bold">
+                      Detail &amp; Kunci Bab →
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {adminTab === 'akses_siswa' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+              <h2 className="font-bold text-slate-900 text-base">Kontrol Akses Bab per Siswa</h2>
+              <select value={selectedStudentId} onChange={(e) => setSelectedStudentId(e.target.value)} className="px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-slate-50">
+                {students.map((st) => (
+                  <option key={st.user_id} value={st.user_id}>{st.full_name}</option>
+                ))}
+              </select>
+            </div>
+            {students.length > 0 && !loadingAccess && (
+              <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200 text-xs font-bold text-emerald-800">
+                Ringkasan: {studentDoneCount} dari {lessons.length} Bab Tuntas ({studentProgressPct}%)
+              </div>
+            )}
+            <div className="space-y-3">
+              {lessons.map((l) => {
+                const currentMode: AccessMode = studentAccessMap[l.id] || 'auto'
+                const isBusy = savingAccessLessonId === l.id
+                return (
+                  <div key={l.id} className="p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="font-bold text-sm text-slate-900">{l.order_index}. {l.title}</p>
+                      <div className="flex gap-1.5 text-[11px] mt-1">
+                        <span className="px-2 py-0.5 rounded bg-slate-200/70 font-semibold">KKM: {l.min_score ?? 75}</span>
+                        {studentCompletedSet.has(l.id) && <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">Selesai</span>}
+                        {studentQuizScores[l.id] !== undefined && <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-bold">Kuis: {studentQuizScores[l.id]}</span>}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button type="button" disabled={isBusy} onClick={() => handleSetStudentAccess(l.id, 'auto')} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${currentMode === 'auto' ? 'bg-sky-600 text-white' : 'bg-white text-slate-600'}`}>
+                        Otomatis (KKM)
+                      </button>
+                      <button type="button" disabled={isBusy} onClick={() => handleSetStudentAccess(l.id, 'locked')} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${currentMode === 'locked' ? 'bg-rose-600 text-white' : 'bg-white text-rose-700'}`}>
+                        Kunci Paksa
+                      </button>
+                      <button type="button" disabled={isBusy} onClick={() => handleSetStudentAccess(l.id, 'unlocked')} className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${currentMode === 'unlocked' ? 'bg-emerald-600 text-white' : 'bg-white text-emerald-700'}`}>
+                        Buka Paksa
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        {adminTab === 'form_materi' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm">
+            <form onSubmit={handleSaveLesson} className="space-y-4 p-5 rounded-xl border bg-slate-50 border-slate-200">
+              <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                <span className="text-sm font-bold text-slate-800">
+                  {editingLessonId ? `Edit Bab ${orderIndex}` : `Tambah Bab Baru ke ${activeCourse?.title}`}
+                </span>
+                <button type="button" onClick={() => { resetLessonForm(); setAdminTab('bab') }} className="text-xs underline">
+                  Kembali ke Daftar Bab
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
+                <input type="number" min={1} required value={orderIndex} onChange={(e) => setOrderIndex(Number(e.target.value))} placeholder="Urutan" className="px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+                <input type="number" min={0} max={100} required value={minScore} onChange={(e) => setMinScore(Number(e.target.value))} placeholder="KKM" className="px-3 py-2 rounded-xl border border-amber-300 text-sm font-bold bg-white" />
+                <input type="text" required value={lessonTitle} onChange={(e) => setLessonTitle(e.target.value)} placeholder="Judul Bab / Materi" className="sm:col-span-4 px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+              </div>
+              <input type="url" value={slideUrl} onChange={(e) => setSlideUrl(e.target.value)} placeholder="Link Google Slides / PDF" className="w-full px-3.5 py-2 rounded-xl border border-emerald-300 text-sm bg-white" />
+              <input type="url" value={youtubeUrl} onChange={(e) => setYoutubeUrl(e.target.value)} placeholder="Link Video YouTube (Opsional)" className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+              <input type="url" value={mpiUrl} onChange={(e) => setMpiUrl(e.target.value)} placeholder="Link MPI Interaktif (Opsional)" className="w-full px-3.5 py-2 rounded-xl border border-amber-300 text-sm bg-white" />
+              <textarea rows={3} value={lessonContent} onChange={(e) => setLessonContent(e.target.value)} placeholder="Ringkasan Materi / Instruksi..." className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm bg-white" />
+              <button type="submit" disabled={savingLesson} className="w-full py-3 rounded-xl bg-emerald-600 text-white font-semibold text-sm">
+                {savingLesson ? 'Menyimpan...' : editingLessonId ? 'Simpan Perubahan Bab' : '+ Simpan Bab'}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {adminTab === 'bab' && (
+          <div className="space-y-6">
+            {activeCourse && (
+              <div className="p-4 rounded-2xl border bg-amber-50/80 border-amber-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="text-xs font-bold text-slate-900">
+                  Sertifikat: {isCertOn ? 'AKTIF (ON)' : 'DIKUNCI SEMENTARA (OFF)'}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={`/certificate/${activeCourse.id}`}
+                    target="_blank"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white hover:bg-slate-50 text-emerald-800 border border-emerald-300 shadow-sm transition"
+                  >
+                    <Award className="w-3.5 h-3.5" />
+                    Preview Sertifikat
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={togglingCert}
+                    onClick={() => handleToggleCertificate(activeCourse)}
+                    className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition"
+                  >
+                    {isCertOn ? 'Matikan Sertifikat (OFF)' : 'Aktifkan Sertifikat (ON)'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-3">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                Daftar Bab Tersimpan ({lessons.length})
+              </h3>
+              {lessons.map((l) => (
+                <div key={l.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-slate-200 bg-white">
+                  <div className="min-w-0 space-y-1">
+                    <p className="font-semibold text-sm text-slate-900 truncate">
+                      {l.order_index}. {l.title} <span className="text-[11px] px-2 py-0.5 rounded bg-amber-100 text-amber-900">KKM: {l.min_score ?? 75}</span>
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button type="button" onClick={() => startEditLesson(l)} className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-sky-50 text-sky-700 border border-sky-200">
+                      <Pencil className="w-3.5 h-3.5" /> Edit Materi
+                    </button>
+                    <button type="button" onClick={() => { setTaskLesson(null); setQuizLesson(l) }} className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-amber-50 text-amber-800 border border-amber-200">
+                      <HelpCircle className="w-3.5 h-3.5" /> Kuis
+                    </button>
+                    <button type="button" onClick={() => { setQuizLesson(null); setTaskLesson(l) }} className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-indigo-50 text-indigo-800 border border-indigo-200">
+                      <ClipboardList className="w-3.5 h-3.5" /> Lembar Tugas
+                    </button>
+                    <button type="button" onClick={() => handleBulkLessonAccess(l.id, 'locked')} className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-rose-50 text-rose-700 border border-rose-200">
+                      <Lock className="w-3.5 h-3.5" /> Kunci Semua
+                    </button>
+                    <button type="button" onClick={() => handleBulkLessonAccess(l.id, 'unlocked')} className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <Unlock className="w-3.5 h-3.5" /> Buka Semua
+                    </button>
+                    <button type="button" onClick={async () => { if (confirm('Hapus bab ini?')) { await supabase.from('lessons').delete().eq('id', l.id); await loadLessons(selectedCourseId) } }} className="p-2 text-slate-400 hover:text-red-600">
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {taskLesson && <TaskPanel lesson={taskLesson} onClose={() => setTaskLesson(null)} />}
+            {quizLesson && <QuizPanel lesson={quizLesson} onClose={() => setQuizLesson(null)} />}
+          </div>
+        )}
+      </main>
+    </div>
+  )
+}
